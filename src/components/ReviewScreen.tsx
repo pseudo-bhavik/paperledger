@@ -130,6 +130,7 @@ export function ReviewScreen({
   const [showMapper, setShowMapper] = useState(doc.metadata.manualMappingRequired);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [showGates, setShowGates] = useState(true);
+  const [splitMode, setSplitMode] = useState<'balanced' | 'wide_pdf' | 'wide_table'>('balanced');
   const [skeletonPreviewJson, setSkeletonPreviewJson] = useState<string | null>(null);
   const [skeletonStatus, setSkeletonStatus] = useState<string | null>(null);
 
@@ -1345,8 +1346,39 @@ export function ReviewScreen({
       )}
 
       {/* Split view: PDF page on left, Virtualized TanStack Table on right */}
+      <div className="mb-1 flex flex-wrap items-center justify-end gap-1.5 text-[0.7rem]">
+        <span className="text-ink-muted">Layout:</span>
+        {(
+          [
+            ['balanced', '50 / 50'],
+            ['wide_pdf', 'Wide PDF'],
+            ['wide_table', 'Wide table'],
+          ] as const
+        ).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setSplitMode(mode)}
+            className={
+              splitMode === mode
+                ? 'rounded-sm bg-ink px-2 py-0.5 font-medium text-paper'
+                : 'rounded-sm border border-rule-strong bg-paper-white px-2 py-0.5 text-ink hover:bg-paper-deep'
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-4 xl:grid-cols-12">
-        <div className="xl:col-span-5">
+        <div
+          className={
+            splitMode === 'wide_pdf'
+              ? 'xl:col-span-8'
+              : splitMode === 'wide_table'
+                ? 'xl:col-span-4'
+                : 'xl:col-span-6'
+          }
+        >
           <PdfPageViewer
             pdfBytes={doc.sourcePdfBytes}
             imageUrl={doc.sourceImageUrl}
@@ -1359,11 +1391,19 @@ export function ReviewScreen({
           />
         </div>
 
-        <div className="xl:col-span-7">
+        <div
+          className={
+            splitMode === 'wide_pdf'
+              ? 'xl:col-span-4'
+              : splitMode === 'wide_table'
+                ? 'xl:col-span-8'
+                : 'xl:col-span-6'
+          }
+        >
           <div
             ref={scrollContainerRef}
             data-testid="review-table-scroll"
-            className="max-h-[68vh] overflow-auto border border-rule bg-paper-white"
+            className="max-h-[76vh] overflow-auto border border-rule bg-paper-white"
           >
             <div role="table" aria-label="Extracted bank statement rows" className="min-w-[890px] text-xs">
               <div

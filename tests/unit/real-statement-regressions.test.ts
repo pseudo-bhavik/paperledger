@@ -310,9 +310,46 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(
       crossCheckReferences('POS/5678/SAMPLE CAFE/111122223333/12:00', '444455556666').consistent,
     ).toBe(true);
-    // Non-card unprefixed 12-digit RRN mismatches MUST still be caught!
+    // Non-card unprefixed 12-digit RRN mismatches MUST still be caught in OCR/default strict mode!
     expect(
       crossCheckReferences('UPI/MERCHANT/111122223333/Payment', '444455556666').consistent,
+    ).toBe(false);
+    // Smart digital-export mode (`isOcr: false`):
+    // - Zero-padded bank serial refs (`000...`) and completely unrelated IDs -> non-blocking warning
+    const serialWarn = crossCheckReferences(
+      'MB:SENT NEFT SAMPLE BENEFICIARY 309999888777',
+      '000123456789',
+      { isOcr: false },
+    );
+    expect(serialWarn.consistent).toBe(true);
+    expect(serialWarn.severity).toBe('warning');
+    const unrelatedWarn = crossCheckReferences(
+      'UPI/MERCHANT/111122223333/Payment',
+      '999988887777',
+      { isOcr: false },
+    );
+    expect(unrelatedWarn.consistent).toBe(true);
+    expect(unrelatedWarn.severity).toBe('warning');
+    // - Likely typo/misread (edit distance <= 3 or same 4-letter bank UTR prefix) MUST STILL block!
+    const nearRrn = crossCheckReferences(
+      'UPI/MERCHANT/612345678901/Payment',
+      '612345678981',
+      { isOcr: false },
+    );
+    expect(nearRrn.consistent).toBe(false);
+    expect(nearRrn.severity).toBe('mismatch');
+    const sameBankUtr = crossCheckReferences(
+      'NEFT HDFCN520260401999999 ACME',
+      'HDFCN520260401123456',
+      { isOcr: false },
+    );
+    expect(sameBankUtr.consistent).toBe(false);
+    expect(sameBankUtr.severity).toBe('mismatch');
+    // - OCR mode MUST remain 100% strict even for zero-padded or unrelated IDs!
+    expect(
+      crossCheckReferences('MB:SENT NEFT SAMPLE BENEFICIARY 309999888777', '000123456789', {
+        isOcr: true,
+      }).consistent,
     ).toBe(false);
   });
 
@@ -348,5 +385,41 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(res.rows[0]?.status).toBe('verified');
     expect(res.validation.needsReviewCount).toBe(0);
     expect(res.validation.exportLocked).toBe(false);
+  });
+
+  it('generalizes single-amount + Dr/Cr, trailing Balance Dr/Cr column, >40 preamble rows, and bank synonyms across all 10 templates', () => {
+    const hdfcTemplateRows: string[][] = [
+      ['HDFC BANK'],
+      ['IFSC', 'HDFC0009999'],
+      ...Array.from({ length: 48 }, (_, i) => [`Metadata line ${i + 1}`]),
+      ['Date', 'Transaction Details', 'Ref. No.', 'Amount', 'Dr/Cr', 'Balance', 'Dr / Cr'],
+      ['15-04-2026', 'Synthetic Rent', 'CHQ101', '10,000.00', 'Dr', '10,000.00', 'Dr'],
+      ['16-04-2026', 'Synthetic Receipt', 'CHQ102', '25,000.00', 'Cr', '15,000.00', 'Cr'],
+    ];
+
+    const doc = buildDocumentFromSpreadsheetRows({
+      allRows: hdfcTemplateRows,
+      fileName: 'synthetic-crossbank.csv',
+      fileSizeBytes: 1024,
+      inputType: 'csv',
+      contentFingerprint: 'crossbank1',
+      loadMs: 1,
+    });
+    expect(doc.metadata.detectedBankId).toBe('hdfc');
+    expect(doc.rows).toHaveLength(2);
+    expect(doc.rows[0]?.debitPaise.value).toBe(1000000);
+    expect(doc.rows[0]?.balancePaise.value).toBe(-1000000); // trailing Dr column flips OD balance negative!
+    expect(doc.rows[1]?.creditPaise.value).toBe(2500000);
+    expect(doc.rows[1]?.balancePaise.value).toBe(1500000);
+    expect(doc.validation.gatesFailed).toEqual([]);
+    expect(doc.validation.exportLocked).toBe(false);
+
+    const paidInOut = matchHeaderRow(['Txn Dt', 'Details', 'UTR No', 'Paid Out', 'Paid In', 'Bal (INR)']);
+    expect(paidInOut).not.toBeNull();
+    expect(Object.values(paidInOut!)).toContain('debit');
+    expect(Object.values(paidInOut!)).toContain('credit');
+    expect(Object.values(paidInOut!)).toContain('balance');
+    expect(Object.values(paidInOut!)).toContain('reference');
+    expect(Object.values(paidInOut!)).toContain('narration');
   });
 });

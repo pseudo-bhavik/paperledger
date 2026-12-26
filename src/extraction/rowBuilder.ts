@@ -70,8 +70,12 @@ export function buildRowsFromGrid(opts: BuildRowsOptions): {
   const drCol = colsFor('debit')[0];
   const crCol = colsFor('credit')[0];
   const amtCol = colsFor('amount')[0];
-  const drcrCol = colsFor('drcr')[0];
+  const drcrCols = colsFor('drcr');
+  const drcrCol = drcrCols[0];
   const balCol = colsFor('balance')[0];
+  // Support separate Dr/Cr column placed immediately after Balance (common on Indian bank OD/CC & Kotak CSV exports).
+  const balDrCrCol =
+    balCol !== undefined ? drcrCols.find((idx) => idx === balCol + 1 && idx !== (amtCol ?? -99) + 1) : undefined;
 
   const hasBalanceColumn = balCol !== undefined;
   const rawDates =
@@ -175,10 +179,30 @@ export function buildRowsFromGrid(opts: BuildRowsOptions): {
       const pm = parseIndianMoneyToPaise(rawBal);
       if (!pm) balIssues.push(`Unparseable balance "${rawBal}"`);
       else if (pm.ambiguousSign) balIssues.push(`Ambiguous sign on balance "${rawBal}"`);
-      else balVal = pm.signedPaise;
+      else {
+        let signed = pm.signedPaise;
+        const balFlag = cell(balDrCrCol).toUpperCase().replace(/\./g, '');
+        if (balFlag === 'DR' || balFlag === 'D' || balFlag === 'OD') {
+          if (pm.polarity === 'credit') {
+            balIssues.push(`Ambiguous sign on balance "${rawBal} ${balFlag}"`);
+            signed = null as unknown as Paise;
+          } else {
+            signed = pm.magnitudePaise === 0 ? ZERO_PAISE : ((-pm.magnitudePaise) as Paise);
+          }
+        } else if (balFlag === 'CR' || balFlag === 'C') {
+          if (pm.polarity === 'debit') {
+            balIssues.push(`Ambiguous sign on balance "${rawBal} ${balFlag}"`);
+            signed = null as unknown as Paise;
+          } else {
+            signed = pm.magnitudePaise;
+          }
+        }
+        balVal = balIssues.length === 0 ? signed : null;
+      }
     }
 
-    const refCheck = crossCheckReferences(rawNarr, rawRef);
+    const isOcrRow = opts.source !== 'digital_text' && opts.source !== 'spreadsheet';
+    const refCheck = crossCheckReferences(rawNarr, rawRef, { isOcr: isOcrRow });
     const refIssues = refCheck.consistent ? [] : [refCheck.mismatchNote ?? 'Reference mismatch'];
 
     const isFlagged =

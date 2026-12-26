@@ -92,7 +92,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
               <IconUpload className="h-5 w-5" />
             </div>
             <h2 className="m-0 font-serif text-xl font-medium text-ink">
-              Phase 5 Active
+              Ready to convert
             </h2>
             <p className="mt-2 mb-5 text-sm text-ink-muted">
               Digital PDF, scanned image/TIFF dual-engine OCR, Excel/CSV, per-company ledger rules,

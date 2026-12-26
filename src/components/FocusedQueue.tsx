@@ -43,6 +43,7 @@ export function FocusedQueue({
   const [balVal, setBalVal] = useState('');
   const [refVal, setRefVal] = useState('');
   const [cropUrl, setCropUrl] = useState<string | null>(null);
+  const [cropZoomed, setCropZoomed] = useState(false);
 
   useEffect(() => {
     if (!current) return;
@@ -143,11 +144,42 @@ export function FocusedQueue({
         )}
 
         {cropUrl && (
-          <div className="mt-4 border border-rule bg-paper-deep/40 p-2">
-            <div className="mb-1 text-[0.7rem] font-medium uppercase tracking-wider text-ink-muted">
-              Source crop from page {current.page}
+          <div className="mt-4 border border-rule-strong bg-paper-deep/40 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[0.7rem] font-medium uppercase tracking-wider text-ink-muted">
+              <span>Source crop from page {current.page}</span>
+              <button
+                type="button"
+                onClick={() => setCropZoomed(true)}
+                className="normal-case tracking-normal text-ledger underline underline-offset-2 hover:text-ledger-dark"
+              >
+                Enlarge
+              </button>
             </div>
-            <img src={cropUrl} alt={`Source crop for row ${current.rowIndex + 1}`} className="max-h-36 max-w-full border border-rule bg-white" />
+            <div className="overflow-x-auto border border-rule bg-white p-1">
+              <img
+                src={cropUrl}
+                alt={`Source crop for row ${current.rowIndex + 1}`}
+                onClick={() => setCropZoomed(true)}
+                className="block h-auto max-h-40 w-full cursor-zoom-in bg-white object-contain object-left"
+              />
+            </div>
+          </div>
+        )}
+        {cropZoomed && cropUrl && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Enlarged source crop for row ${current.rowIndex + 1}`}
+            onClick={() => setCropZoomed(false)}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/80 p-4"
+          >
+            <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] max-w-[96vw] overflow-auto border border-rule-strong bg-paper-white p-4">
+              <div className="mb-2 flex items-center justify-between gap-4 text-xs">
+                <span className="text-ink-muted">Row #{current.rowIndex + 1} · Page {current.page}</span>
+                <button type="button" onClick={() => setCropZoomed(false)} className="rounded-sm border border-rule-strong px-3 py-1 font-medium text-ink">Close</button>
+              </div>
+              <img src={cropUrl} alt={`Enlarged crop for row ${current.rowIndex + 1}`} className="block h-auto min-w-[700px] max-w-none border border-rule bg-white" />
+            </div>
           </div>
         )}
 

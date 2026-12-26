@@ -38,50 +38,36 @@ export function OcrPackCard() {
   };
 
   return (
-    <section className="border border-rule bg-paper-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="m-0 font-serif text-xl font-medium text-ink">
-          Offline scan OCR pack (PaddleOCR.js + Tesseract.js)
-        </h2>
-        <span className="font-mono text-xs text-ink-muted">
-          {isolated ? 'Mode: WASM multi-thread / WebGPU' : 'Mode: WASM single-thread fallback'}
-        </span>
-      </div>
-
-      <p className="mt-2 mb-3 text-sm text-ink-muted">
-        All OCR models and WASM binaries (~33 MB total) are self-hosted on this origin under{' '}
-        <code>/vendor/</code>. Download once to cache for offline scanning of scanned PDFs, JPG,
-        PNG, and TIFF files.
-      </p>
-
-      {error && (
-        <div role="alert" className="mb-3 border-l-2 border-error bg-error-soft px-3 py-2 text-xs text-error">
-          {error}
+    <section className="flex flex-wrap items-center justify-between gap-3 border border-rule bg-paper-white px-4 py-3 text-xs">
+      <div className="space-y-0.5">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 className="m-0 font-serif text-base font-medium text-ink">
+            Offline scan OCR pack (PaddleOCR.js + Tesseract.js)
+          </h2>
+          <span className="font-mono text-[0.7rem] text-ink-muted">
+            {isolated ? 'Mode: WASM multi-thread / WebGPU' : 'Mode: WASM single-thread fallback'}
+          </span>
         </div>
-      )}
-
-      {progress && (
-        <div className="mb-3 space-y-1 text-xs text-ink-muted">
-          <div className="flex justify-between">
+        {error && (
+          <div role="alert" className="text-error">
+            {error}
+          </div>
+        )}
+        {progress && (
+          <div className="mt-1 flex items-center gap-2 text-ink-muted">
             <span>{progress.currentLabel}</span>
             <span className="font-mono tabular-nums">{progress.percent}%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-sm bg-paper-deep">
-            <div
-              className="h-full bg-ledger transition-all"
-              style={{ width: `${progress.percent}%` }}
-            />
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {!cached ? (
           <button
             type="button"
             disabled={busy}
             onClick={() => void handleDownload()}
-            className="rounded-sm bg-ledger px-4 py-1.5 text-xs font-medium text-paper hover:bg-ledger-dark disabled:opacity-50"
+            className="rounded-sm bg-ledger px-3.5 py-1.5 text-xs font-medium text-paper hover:bg-ledger-dark disabled:opacity-50"
           >
             {busy ? 'Downloading & verifying SHA-256…' : 'Download offline OCR pack'}
           </button>
@@ -93,7 +79,7 @@ export function OcrPackCard() {
             <button
               type="button"
               onClick={() => void handleClear()}
-              className="rounded-sm border border-rule-strong px-3 py-1 text-xs font-medium text-ink hover:bg-paper-deep"
+              className="rounded-sm border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-paper-deep"
             >
               Clear OCR cache
             </button>

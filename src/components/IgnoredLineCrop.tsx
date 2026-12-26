@@ -13,8 +13,8 @@ interface IgnoredLineCropProps {
 }
 
 /**
- * Renders the exact source image crop for an ignored line so users can visually confirm
- * whether it is a missed transaction or a harmless banner/summary before unlocking export.
+ * Renders the full-width, crisp HiDPI source crop for an ignored line (never clips the right edge),
+ * with click-to-enlarge so users can inspect every digit clearly before unlocking export.
  */
 export function IgnoredLineCrop({
   pdfBytes,
@@ -26,6 +26,7 @@ export function IgnoredLineCrop({
 }: IgnoredLineCropProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [rendered, setRendered] = useState(false);
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,8 +34,8 @@ export function IgnoredLineCrop({
     const canvas = canvasRef.current;
     if (!canvas || !bbox) return;
 
-    const padX = 0.015;
-    const padY = 0.012;
+    const padX = 0.012;
+    const padY = 0.005;
     const x0 = Math.max(0, bbox.x0 - padX);
     const y0 = Math.max(0, bbox.y0 - padY);
     const x1 = Math.min(1, bbox.x1 + padX);
@@ -46,10 +47,10 @@ export function IgnoredLineCrop({
         if (cancelled || !canvasRef.current) return;
         const sx = Math.floor(x0 * img.naturalWidth);
         const sy = Math.floor(y0 * img.naturalHeight);
-        const sw = Math.max(16, Math.ceil((x1 - x0) * img.naturalWidth));
-        const sh = Math.max(16, Math.ceil((y1 - y0) * img.naturalHeight));
-        const targetW = Math.min(640, sw);
-        const targetH = Math.max(24, Math.round((sh / sw) * targetW));
+        const sw = Math.max(24, Math.ceil((x1 - x0) * img.naturalWidth));
+        const sh = Math.max(20, Math.ceil((y1 - y0) * img.naturalHeight));
+        const targetW = Math.min(1400, sw);
+        const targetH = Math.max(28, Math.round((sh / sw) * targetW));
         canvas.width = targetW;
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
@@ -83,13 +84,14 @@ export function IgnoredLineCrop({
         if (cancelled) return;
         const page = await doc.getPage(pageNumber);
         const baseVp = page.getViewport({ scale: 1 });
-        const cropW = Math.max(0.05, x1 - x0) * baseVp.width;
-        const scale = Math.min(3.5, Math.max(1.5, 560 / Math.max(cropW, 1)));
+        const rawCropW = Math.max(0.05, x1 - x0) * baseVp.width;
+        // Scale to ~1400px crisp width (capped safely at 1800px) so landscape rows never clip!
+        const scale = Math.min(3.2, Math.max(1.8, 1400 / Math.max(rawCropW, 1)));
         const vp = page.getViewport({ scale });
         const sx = Math.floor(x0 * vp.width);
         const sy = Math.floor(y0 * vp.height);
-        const sw = Math.max(32, Math.min(720, Math.ceil((x1 - x0) * vp.width)));
-        const sh = Math.max(24, Math.min(200, Math.ceil((y1 - y0) * vp.height)));
+        const sw = Math.max(48, Math.min(1800, Math.ceil((x1 - x0) * vp.width)));
+        const sh = Math.max(28, Math.min(320, Math.ceil((y1 - y0) * vp.height)));
         if (cancelled || !canvasRef.current) return;
         canvas.width = sw;
         canvas.height = sh;
@@ -118,14 +120,79 @@ export function IgnoredLineCrop({
     };
   }, [bbox, imageUrl, pageNumber, password, pdfBytes]);
 
+  useEffect(() => {
+    if (!zoomSrc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomSrc(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      URL.revokeObjectURL(zoomSrc);
+    };
+  }, [zoomSrc]);
+
+  const openEnlarged = () => {
+    if (!rendered || !canvasRef.current) return;
+    canvasRef.current.toBlob((blob) => {
+      if (!blob) return;
+      setZoomSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
+      });
+    }, 'image/png');
+  };
+
   if (!bbox) return null;
   return (
-    <canvas
-      ref={canvasRef}
-      data-testid="ignored-line-crop"
-      data-rendered={rendered ? 'true' : 'false'}
-      aria-label={`Source image crop for ignored line: ${label}`}
-      className="mt-1.5 max-h-24 w-auto max-w-full border border-rule-strong bg-paper-white"
-    />
+    <>
+      <div className="mt-1.5 space-y-1">
+        <div className="overflow-x-auto border border-rule-strong bg-white p-1">
+          <canvas
+            ref={canvasRef}
+            data-testid="ignored-line-crop"
+            data-rendered={rendered ? 'true' : 'false'}
+            aria-label={`Source image crop for ignored line: ${label}`}
+            onClick={openEnlarged}
+            className="block h-auto max-h-36 w-full cursor-zoom-in object-contain object-left bg-white"
+          />
+        </div>
+        {rendered && (
+          <button
+            type="button"
+            onClick={openEnlarged}
+            className="font-sans text-[0.68rem] font-medium text-ledger underline underline-offset-2 hover:text-ledger-dark"
+          >
+            Click crop to enlarge
+          </button>
+        )}
+      </div>
+      {zoomSrc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enlarged ignored line crop"
+          onClick={() => setZoomSrc(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/75 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[96vw] overflow-auto border border-rule-strong bg-paper-white p-4"
+          >
+            <div className="mb-2 flex items-center justify-between gap-4 font-sans text-xs">
+              <span className="truncate text-ink-muted">{label}</span>
+              <button
+                type="button"
+                onClick={() => setZoomSrc(null)}
+                className="shrink-0 rounded-sm border border-rule-strong px-3 py-1 font-medium text-ink"
+              >
+                Close (Esc)
+              </button>
+            </div>
+            <img src={zoomSrc} alt={`Enlarged crop: ${label}`} className="block h-auto min-w-[640px] max-w-none border border-rule bg-white" />
+          </div>
+        </div>
+      )}
+    </>
   );
 }

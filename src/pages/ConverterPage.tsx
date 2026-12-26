@@ -510,90 +510,89 @@ export function ConverterPage({
         </section>
       )}
 
-      {/* Workspace settings */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="border border-rule bg-paper-white p-5 sm:p-6">
-          <h2 className="m-0 font-serif text-xl font-medium text-ink">Active client profile</h2>
-          <p className="mt-2 mb-3 text-sm text-ink-muted">
-            Current profile:{' '}
-            <strong className="font-semibold text-ink">
-              {activeProfile?.name ?? 'Loading...'}
-            </strong>
-          </p>
-          <p className="m-0 text-xs text-ink-muted">
-            Date convention: <code>dd/mm</code> when file or period confirms it; otherwise asks once
-            per file.
-          </p>
-        </section>
-
-        <section className="border border-rule bg-paper-white p-5 sm:p-6">
-          <h2 className="m-0 font-serif text-xl font-medium text-ink">Session-only storage</h2>
-          <p className="mt-2 mb-3 text-sm text-ink-muted">
-            When ON (default), parsed statement rows and rendered page images live only in memory
-            and are never written to IndexedDB.
-          </p>
-          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-ink">
-            <input
-              type="checkbox"
-              checked={sessionOnly}
-              onChange={(e) => {
-                void onToggleSessionOnly(e.target.checked);
-              }}
-              className="h-4 w-4 accent-ledger"
-            />
-            <span>Session-only mode {sessionOnly ? '(ON — recommended)' : '(OFF — saves locally)'}</span>
-          </label>
-        </section>
-      </div>
-
+      {/* Secondary workspace controls tucked cleanly out of the main upload flow */}
       <OcrPackCard />
 
       <ConsentCard consent={consent} onChange={onChangeConsent} onNavigate={onNavigate} compact />
 
-      <section aria-labelledby="local-reports-heading">
-        <h2 id="local-reports-heading" className="m-0 mb-2 font-serif text-2xl font-medium text-ink">
-          On-device conversion reports
-        </h2>
-        {localReports.length === 0 ? (
-          <p className="m-0 border border-rule bg-paper-white p-5 text-sm text-ink-muted">
-            No local diagnostic reports yet. Upload a statement above to generate a detailed
-            on-device report automatically.
-          </p>
-        ) : (
-          <div className="overflow-x-auto border border-rule bg-paper-white">
-            <table className="ledger-table text-sm">
-              <thead>
-                <tr>
-                  <th>Report ID</th>
-                  <th>Outcome</th>
-                  <th>Summary</th>
-                  <th className="text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {localReports.map((rep) => (
-                  <tr key={rep.reportId}>
-                    <td className="font-mono text-xs text-ink">{rep.reportId}</td>
-                    <td className="text-xs uppercase">{rep.outcome}</td>
-                    <td className="text-ink-muted">{rep.summary}</td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerJsonDownload(`paperledger-report-${rep.reportId}.json`, rep.payloadJson)
-                        }
-                        className="rounded-sm border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-paper-deep"
-                      >
-                        Download JSON
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <details className="border border-rule bg-paper-white px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-medium text-ink">
+          Settings &amp; local conversion reports
+          {localReports.length > 0 ? ` (${localReports.length})` : ''}
+        </summary>
+        <div className="mt-4 space-y-5 border-t border-rule pt-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <h2 className="m-0 font-serif text-lg font-medium text-ink">Active client profile</h2>
+              <p className="mt-1 mb-0 text-xs text-ink-muted">
+                Current profile:{' '}
+                <strong className="font-semibold text-ink">
+                  {activeProfile?.name ?? 'Loading...'}
+                </strong>{' '}
+                · Date convention: <code>dd/mm</code> when confirmed, else asks once per file.
+              </p>
+            </div>
+            <div>
+              <h2 className="m-0 font-serif text-lg font-medium text-ink">Session-only storage</h2>
+              <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={sessionOnly}
+                  onChange={(e) => {
+                    void onToggleSessionOnly(e.target.checked);
+                  }}
+                  className="h-4 w-4 accent-ledger"
+                />
+                <span>Session-only mode {sessionOnly ? '(ON — recommended)' : '(OFF — saves locally)'}</span>
+              </label>
+            </div>
           </div>
-        )}
-      </section>
+
+          <section aria-labelledby="local-reports-heading">
+            <h2 id="local-reports-heading" className="m-0 mb-2 font-serif text-lg font-medium text-ink">
+              On-device conversion reports
+            </h2>
+            {localReports.length === 0 ? (
+              <p className="m-0 text-xs text-ink-muted">
+                No local diagnostic reports yet. Upload a statement above to generate one on this device.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-rule">
+                <table className="ledger-table text-xs">
+                  <thead>
+                    <tr>
+                      <th>Report ID</th>
+                      <th>Outcome</th>
+                      <th>Summary</th>
+                      <th className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {localReports.map((rep) => (
+                      <tr key={rep.reportId}>
+                        <td className="font-mono text-[0.7rem] text-ink">{rep.reportId}</td>
+                        <td className="uppercase">{rep.outcome}</td>
+                        <td className="text-ink-muted">{rep.summary}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              triggerJsonDownload(`paperledger-report-${rep.reportId}.json`, rep.payloadJson)
+                            }
+                            className="rounded-sm border border-rule-strong px-2 py-0.5 text-[0.7rem] font-medium text-ink hover:bg-paper-deep"
+                          >
+                            Download JSON
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </details>
 
       {/* In-memory PDF password prompt */}
       {pendingPassword && (

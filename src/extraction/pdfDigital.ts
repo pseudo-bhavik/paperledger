@@ -739,7 +739,7 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
     }
 
     const startsSummaryBlock =
-      /^(?:statement\s*summary|account\s*summary|end\s*of\s*statement|disclaimer|important\s*(?:note|information)|legend|abbreviations)\b/i.test(
+      /^(?:statement\s*summary|summary\s*of\s*account|account\s*summary|end\s*of\s*(?:the\s*)?statement|terms\s*(?:&|and)\s*conditions|general\s*disclaimer|disclaimer|important\s*(?:note|information|notice|message)|legend|abbreviations)\b/i.test(
         line.text.trim(),
       );
     if (startsSummaryBlock) {

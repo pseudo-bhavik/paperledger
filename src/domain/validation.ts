@@ -354,11 +354,20 @@ export function validateStatement(
   });
 
   // 9. REF_CROSSCHECK — Narration UTR/RRN matches Reference column.
+  // Strict on OCR rows; on digital exports, only likely typos/same-bank mismatches block,
+  // while distinct bank-internal IDs are surfaced as a non-blocking informational warning.
   const refBad: string[] = [];
+  let refWarnings = 0;
+  const isOcrDoc =
+    metadata.extractionMode === 'scanned' || metadata.extractionMode === 'hybrid';
   for (const r of rows) {
-    const check = crossCheckReferences(r.narration.rawText, r.reference.rawText);
+    const check = crossCheckReferences(r.narration.rawText, r.reference.rawText, {
+      isOcr: isOcrDoc,
+    });
     if (!check.consistent) {
       refBad.push(r.id);
+    } else if (check.severity === 'warning') {
+      refWarnings++;
     }
   }
   gates.push({
@@ -367,7 +376,9 @@ export function validateStatement(
     passed: refBad.length === 0,
     message:
       refBad.length === 0
-        ? 'Reference columns agree with narration UTR/RRN tokens.'
+        ? refWarnings > 0
+          ? `No likely UTR/RRN typos (${refWarnings} digital row(s) carry distinct bank vs narration IDs).`
+          : 'Reference columns agree with narration UTR/RRN tokens.'
         : `${refBad.length} row(s) have conflicting narration vs reference UTR/RRN.`,
     affectedRowIds: refBad,
   });

@@ -94,7 +94,7 @@ export function extractHeaderFooterMeta(lines: string[]): ParsedStatementHeaderM
 
     if (!periodStart || !periodEnd) {
       const per =
-        /(?:statement\s*period|period|from)\s*[:\-]?\s*(\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s]\d{2,4}|\d{4}-\d{2}-\d{2})\s*(?:to|-|–)\s*(\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s]\d{2,4}|\d{4}-\d{2}-\d{2})/i.exec(
+        /(?:statement\s*period|statement\s*from|account\s*statement[^0-9]{0,25}|period|from)\s*[:\-]?\s*(\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s]\d{2,4}|\d{4}-\d{2}-\d{2})\s*(?:to|-|–)\s*(\d{1,2}[-/\s][A-Za-z0-9]{2,9}[-/\s]\d{2,4}|\d{4}-\d{2}-\d{2})/i.exec(
           line,
         );
       if (per && per[1] && per[2]) {
@@ -107,12 +107,12 @@ export function extractHeaderFooterMeta(lines: string[]): ParsedStatementHeaderM
       }
     }
 
-    if (openingBalancePaise === null && /(?:opening\s*balance|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i.test(line)) {
-      openingBalancePaise = pickMoney(line, /(?:opening\s*balance|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i);
+    if (openingBalancePaise === null && /(?:opening\s*bal(?:ance|\.)?|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i.test(line)) {
+      openingBalancePaise = pickMoney(line, /(?:opening\s*bal(?:ance|\.)?|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i);
     }
 
-    if (closingBalancePaise === null && /(?:closing\s*balance|carried\s*forward|cl\.?\s*bal)/i.test(line)) {
-      closingBalancePaise = pickMoney(line, /(?:closing\s*balance|carried\s*forward|cl\.?\s*bal)/i);
+    if (closingBalancePaise === null && /(?:closing\s*bal(?:ance|\.)?|carried\s*forward|balance\s*c\/f|cl\.?\s*bal)/i.test(line)) {
+      closingBalancePaise = pickMoney(line, /(?:closing\s*bal(?:ance|\.)?|carried\s*forward|balance\s*c\/f|cl\.?\s*bal)/i);
     }
 
     if (printedTotalDebitPaise === null && /(?:total\s*(?:debits?|withdrawals?))/i.test(line)) {

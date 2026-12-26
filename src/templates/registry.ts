@@ -47,15 +47,15 @@ export function matchHeaderRow(
 ): Record<number, import('./schema').ColumnRole> | null {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9./ ]/g, ' ').replace(/\s+/g, ' ').trim();
   const fallbackKw = {
-    date: ['txn date', 'tran date', 'transaction date', 'date'],
-    valueDate: ['value date', 'value dt', 'val date'],
-    narration: ['particulars', 'narration', 'description', 'transaction remarks', 'remarks'],
-    reference: ['chq./ref.no.', 'ref no./cheque no.', 'chq/ref no', 'cheque number', 'cheque no', 'chq no', 'ref no', 'utr', 'tran id', 'instrument id'],
-    debit: ['withdrawal amt.', 'withdrawal amount', 'withdrawal amt', 'withdrawal', 'debit', 'dr'],
-    credit: ['deposit amt.', 'deposit amount', 'deposit amt', 'deposit', 'credit', 'cr'],
-    amount: ['amount', 'txn amount'],
-    drcr: ['dr / cr', 'dr/cr', 'type'],
-    balance: ['closing balance', 'running balance', 'balance'],
+    date: ['txn date', 'txn. date', 'tran date', 'tran. date', 'transaction date', 'post date', 'posting date', 'booking date', 'txn dt', 'tran dt', 'date'],
+    valueDate: ['value date', 'value dt.', 'value dt', 'val date', 'val. date', 'val dt'],
+    narration: ['particulars', 'narration', 'description/narration', 'description', 'transaction remarks', 'transaction details', 'txn details', 'txn particulars', 'tran particulars', 'remarks', 'details'],
+    reference: ['chq./ref.no.', 'chq./ref. no.', 'chq/ref. no.', 'chq/ref no.', 'chq/ref no', 'ref no./cheque no.', 'ref no./chq no.', 'ref/chq no', 'cheque/ref no', 'cheque number', 'cheque no', 'chq no', 'reference number', 'reference no', 'ref. no.', 'ref.no.', 'ref no', 'utr number', 'utr no', 'utr', 'tran id', 'instrument id', 'instrument no', 'doc no'],
+    debit: ['withdrawal amt.', 'withdrawal amount', 'withdrawal amt', 'withdrawal (dr.)', 'withdrawal(dr.)', 'withdrawal (dr)', 'withdrawal(dr)', 'withdrawal (inr)', 'withdrawals', 'withdrawal', 'debit amount', 'debit amt', 'debit (inr)', 'debits', 'debit', 'dr amount', 'dr amt', 'paid out', 'dr'],
+    credit: ['deposit amt.', 'deposit amount', 'deposit amt', 'deposit (cr.)', 'deposit(cr.)', 'deposit (cr)', 'deposit(cr)', 'deposit (inr)', 'deposits', 'deposit', 'credit amount', 'credit amt', 'credit (inr)', 'credits', 'credit', 'cr amount', 'cr amt', 'paid in', 'cr'],
+    amount: ['transaction amount', 'txn amount', 'txn amt', 'amount', 'amt'],
+    drcr: ['dr / cr', 'dr/cr.', 'dr/cr', 'cr / dr', 'cr/dr', 'txn type', 'type'],
+    balance: ['closing balance (inr)', 'closing balance', 'running balance', 'available balance', 'balance (inr)', 'bal (inr)', 'balance', 'bal.'],
   };
   const mergeKw = (primary: string[] | undefined, fallback: string[]) =>
     primary && primary.length > 0 ? Array.from(new Set([...primary, ...fallback])) : fallback;
@@ -67,8 +67,9 @@ export function matchHeaderRow(
         reference: mergeKw(template.headerKeywords.reference, fallbackKw.reference),
         debit: mergeKw(template.headerKeywords.debit, fallbackKw.debit),
         credit: mergeKw(template.headerKeywords.credit, fallbackKw.credit),
-        amount: template.headerKeywords.amount.length > 0 ? mergeKw(template.headerKeywords.amount, fallbackKw.amount) : [],
-        drcr: template.headerKeywords.drcr.length > 0 ? mergeKw(template.headerKeywords.drcr, fallbackKw.drcr) : [],
+        // Always enable single-amount + Dr/Cr fallback for every bank (Kotak/SBI/HDFC/Axis/etc. all offer it on CSV/PDF).
+        amount: mergeKw(template.headerKeywords.amount, fallbackKw.amount),
+        drcr: mergeKw(template.headerKeywords.drcr, fallbackKw.drcr),
         balance: mergeKw(template.headerKeywords.balance, fallbackKw.balance),
       }
     : fallbackKw;
@@ -98,6 +99,10 @@ export function matchHeaderRow(
       roles[i] = 'drcr';
     } else if (matchesList(c, kw.reference)) {
       roles[i] = 'reference';
+    } else if (matchesList(c, kw.narration)) {
+      // Check narration before short debit/credit tokens like "dr"/"cr" so "address" or "credit remarks" stay narration.
+      roles[i] = 'narration';
+      hasNarr = true;
     } else if (matchesList(c, kw.debit)) {
       roles[i] = 'debit';
       hasAmountSide = true;
@@ -110,9 +115,6 @@ export function matchHeaderRow(
     } else if (matchesList(c, kw.amount)) {
       roles[i] = 'amount';
       hasAmountSide = true;
-    } else if (matchesList(c, kw.narration)) {
-      roles[i] = 'narration';
-      hasNarr = true;
     }
   }
 

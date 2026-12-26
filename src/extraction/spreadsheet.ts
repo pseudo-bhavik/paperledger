@@ -76,7 +76,7 @@ export function buildDocumentFromSpreadsheetRows(opts: {
 
   let headerIdx = -1;
   let mapping: Record<number, ColumnRole> | null = null;
-  for (let i = 0; i < Math.min(nonEmpty.length, 40); i++) {
+  for (let i = 0; i < Math.min(nonEmpty.length, 80); i++) {
     const m = matchHeaderRow(nonEmpty[i] ?? [], template);
     if (m) {
       headerIdx = i;
