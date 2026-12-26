@@ -134,9 +134,9 @@ export interface ColumnBand {
   headerText: string;
 }
 
-const HEADER_DEBIT_RE = /\b(?:withdrawal|debit)\b|\(\s*dr\.?\s*\)/i;
-const HEADER_CREDIT_RE = /\b(?:deposit|credit)\b|\(\s*cr\.?\s*\)/i;
-const HEADER_SINGLE_DRCR_SLASH_RE = /\b(?:debit|withdrawal)\s*\/\s*(?:credit|deposit)\b/i;
+const HEADER_DEBIT_RE = /\b(?:withdrawals?|debits?)\b|\(\s*dr\.?\s*\)/i;
+const HEADER_CREDIT_RE = /\b(?:deposits?|credits?)\b|\(\s*cr\.?\s*\)/i;
+const HEADER_SINGLE_DRCR_SLASH_RE = /\b(?:debits?|withdrawals?)\s*\/\s*(?:credits?|deposits?)\b/i;
 
 function detectHeaderTokenRole(text: string): ColumnRole | null {
   const t = text.toLowerCase().trim();
@@ -227,6 +227,81 @@ export function buildColumnBandsFromHeader(line: Pick<TextLine, 'items'>, pageWi
     }
   });
   return rawBands;
+}
+
+export function splitGeometricAmountBand(
+  bands: ColumnBand[],
+  mapping: Record<number, ColumnRole>,
+  bodyLines: Pick<TextLine, 'items'>[],
+): { bands: ColumnBand[]; mapping: Record<number, ColumnRole> } {
+  const hasDebit = Object.values(mapping).includes('debit');
+  const hasCredit = Object.values(mapping).includes('credit');
+  if (hasDebit && hasCredit) return { bands, mapping };
+
+  // Find a single numeric amount/debit/credit column that actually contains TWO distinct
+  // right-aligned numeric clusters (e.g. Withdrawal & Deposit glued into one header band).
+  const targetEntry = Object.entries(mapping).find(
+    ([, r]) => r === 'debit' || r === 'credit' || r === 'amount',
+  );
+  if (!targetEntry) return { bands, mapping };
+  const targetIdx = Number(targetEntry[0]);
+  const targetBand = bands[targetIdx];
+  if (!targetBand) return { bands, mapping };
+
+  const xRights: number[] = [];
+  for (const line of bodyLines) {
+    for (const it of line.items) {
+      const cx = it.x + it.w / 2;
+      if (cx < targetBand.x0 || cx > targetBand.x1) continue;
+      const t = it.text.trim();
+      if (!t) continue;
+      if (cellLooksNumericAmount(t)) {
+        xRights.push(it.x + it.w);
+      }
+    }
+  }
+  if (xRights.length < 4) return { bands, mapping };
+  xRights.sort((a, b) => a - b);
+
+  let maxGap = 0;
+  let splitAfter = -1;
+  for (let i = 0; i < xRights.length - 1; i++) {
+    const gap = xRights[i + 1]! - xRights[i]!;
+    if (gap > maxGap) {
+      maxGap = gap;
+      splitAfter = i;
+    }
+  }
+  if (splitAfter < 0 || maxGap < 18) return { bands, mapping };
+  const leftCluster = xRights.slice(0, splitAfter + 1);
+  const rightCluster = xRights.slice(splitAfter + 1);
+  // Require genuine bimodal alignment: >=2 samples on each side, each tightly right-aligned (spread <= 8pt).
+  const leftSpread = leftCluster[leftCluster.length - 1]! - leftCluster[0]!;
+  const rightSpread = rightCluster[rightCluster.length - 1]! - rightCluster[0]!;
+  if (leftCluster.length < 2 || rightCluster.length < 2 || leftSpread > 8 || rightSpread > 8) {
+    return { bands, mapping };
+  }
+
+  const splitX = (leftCluster[leftCluster.length - 1]! + rightCluster[0]!) / 2;
+  const nextBands: ColumnBand[] = [];
+  const nextMapping: Record<number, ColumnRole> = {};
+  for (let i = 0; i < bands.length; i++) {
+    const b = bands[i]!;
+    if (i === targetIdx) {
+      const drIdx = nextBands.length;
+      nextBands.push({ index: drIdx, x0: b.x0, x1: splitX, headerText: `${b.headerText} (Dr)` });
+      nextMapping[drIdx] = 'debit';
+      const crIdx = nextBands.length;
+      nextBands.push({ index: crIdx, x0: splitX, x1: b.x1, headerText: `${b.headerText} (Cr)` });
+      nextMapping[crIdx] = 'credit';
+    } else {
+      const ni = nextBands.length;
+      nextBands.push({ ...b, index: ni });
+      const role = mapping[i];
+      if (role) nextMapping[ni] = role;
+    }
+  }
+  return { bands: nextBands, mapping: nextMapping };
 }
 
 /**
@@ -577,6 +652,9 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
     const bodyLines = allLines.filter(
       (ln, idx) => idx > firstHeaderIdx && !headerLineIndices.has(idx) && !isBoilerplateFooterOrHeader(ln.text),
     );
+    const geo = splitGeometricAmountBand(bands, headerMapping, bodyLines);
+    bands = geo.bands;
+    headerMapping = geo.mapping;
     bands = refineNumericPairBands(bands, headerMapping, bodyLines);
   }
 

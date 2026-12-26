@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseIndianMoneyToPaise } from '../../src/domain/money';
+import { crossCheckReferences } from '../../src/domain/references';
 import { isKnownSummaryOrPageLine } from '../../src/extraction/ignoredLines';
 import {
   assignLineToBands,
   buildColumnBandsFromHeader,
   refineNumericPairBands,
+  splitGeometricAmountBand,
 } from '../../src/extraction/pdfDigital';
 import { buildDocumentFromSpreadsheetRows } from '../../src/extraction/spreadsheet';
 import { extractHeaderFooterMeta } from '../../src/templates/autoDetect';
@@ -198,7 +200,83 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
 
   it('recognises Opening/Closing Balance summary lines prefixed with multiple dashes', () => {
     expect(isKnownSummaryOrPageLine('- - Opening Balance - - - 50,000.00')).toBe(true);
+    expect(isKnownSummaryOrPageLine('- - Opening Bal - - - 50,000.00')).toBe(true);
     expect(isKnownSummaryOrPageLine('- - Closing Balance - - - 28,115.17')).toBe(true);
+    expect(isKnownSummaryOrPageLine('- - B/F - - - 50,000.00')).toBe(true);
     expect(isKnownSummaryOrPageLine('01 Apr 2026 Opening Balance Refund 500.00')).toBe(false);
+  });
+
+  it('splits plural Withdrawals/Deposits headers and bimodal merged Withdrawal/Deposit bands without splitting single-column amounts', () => {
+    const pluralHeader = {
+      items: [
+        frag('#', 20, 100, 10),
+        frag('Date', 50, 100, 28),
+        frag('Description', 115, 100, 60),
+        frag('Chq/Ref No.', 265, 100, 58),
+        frag('Withdrawals (Dr.) Deposits (Cr.)', 350, 100, 145),
+        frag('Balance', 525, 100, 38),
+      ],
+    };
+    const pluralBands = buildColumnBandsFromHeader(pluralHeader, 595);
+    expect(pluralBands).toHaveLength(7);
+
+    // Merged slash header mapped to a single debit column, yet body rows are clearly bimodal right-aligned.
+    const slashBands = buildColumnBandsFromHeader(
+      {
+        items: [
+          frag('#', 20, 100, 10),
+          frag('Date', 50, 100, 28),
+          frag('Description', 115, 100, 60),
+          frag('Chq/Ref No.', 265, 100, 58),
+          frag('Withdrawal/Deposit', 360, 100, 120),
+          frag('Balance', 525, 100, 38),
+        ],
+      },
+      595,
+    );
+    expect(slashBands).toHaveLength(6);
+    const slashMap = matchHeaderRow(slashBands.map((b) => b.headerText))!;
+    const bimodalBody = [
+      { items: [frag('1,200.00', 375, 120, 40)] },
+      { items: [frag('450.00', 385, 136, 30)] },
+      { items: [frag('1,45,000.00', 430, 152, 65)] },
+      { items: [frag('50.00', 470, 168, 25)] },
+    ];
+    const splitGeo = splitGeometricAmountBand(slashBands, slashMap, bimodalBody);
+    expect(splitGeo.bands).toHaveLength(7);
+    expect(Object.values(splitGeo.mapping)).toContain('debit');
+    expect(Object.values(splitGeo.mapping)).toContain('credit');
+
+    // A genuinely single right-aligned numeric column MUST NOT be split.
+    const singleBody = [
+      { items: [frag('1,200.00', 455, 120, 40)] },
+      { items: [frag('450.00', 465, 136, 30)] },
+      { items: [frag('1,45,000.00', 430, 152, 65)] },
+      { items: [frag('50.00', 470, 168, 25)] },
+    ];
+    const unsplit = splitGeometricAmountBand(slashBands, slashMap, singleBody);
+    expect(unsplit.bands).toHaveLength(6);
+  });
+
+  it('ignores hyphenated bank-internal mode refs in REF_CROSSCHECK while still flagging real UTR/RRN mismatches', () => {
+    expect(
+      crossCheckReferences('NEFT HDFCN520260401123456 ACME CORP', 'NEFT-001234567890').consistent,
+    ).toBe(true);
+    expect(
+      crossCheckReferences('RTGS SBINR520260401999888 VENDOR', 'RTGS-009876543210').consistent,
+    ).toBe(true);
+    expect(
+      crossCheckReferences('UPI/MERCHANT/612345678901/Payment', 'UPI-612345678901').consistent,
+    ).toBe(true);
+    // Genuine mismatches MUST still be caught!
+    expect(
+      crossCheckReferences('UPI/MERCHANT/612345678999/Payment', 'UPI-612345678901').consistent,
+    ).toBe(false);
+    expect(
+      crossCheckReferences('IMPS/MERCHANT/612345678999/Note', 'IMPS-612345678901').consistent,
+    ).toBe(false);
+    expect(
+      crossCheckReferences('NEFT HDFCN520260401999999 ACME', 'HDFCN520260401123456').consistent,
+    ).toBe(false);
   });
 });
