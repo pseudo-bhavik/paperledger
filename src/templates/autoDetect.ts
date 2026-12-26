@@ -17,8 +17,9 @@ export interface ParsedStatementHeaderMeta {
 }
 
 // Capture full dotted/comma numeric spans so malformed OCR like "38.650.25" is rejected by parseIndianMoneyToPaise (never truncated to "38.65").
+// Require minus sign to be attached (no trailing space) so blank-column dashes like "- - - 50,000.00" never flip balance polarity negative.
 const MONEY_TOKEN =
-  '([\\u2212-]?\\s*(?:₹|Rs\\.?|INR)?\\s*\\(?[\\d,.]+\\)?\\s*(?:\\(\\s*(?:DR|CR|OD)\\s*\\)|(?:DR|CR|OD)\\.?)?)(?![-/\\d:])';
+  '((?:[\\u2212-](?!\\s))?(?:₹|Rs\\.?|INR)?\\s*\\(?[\\d,.]+\\)?\\s*(?:\\(\\s*(?:DR|CR|OD)\\s*\\)|(?:DR|CR|OD)\\.?)?)(?![-/\\d:])';
 
 // Date/time & parenthesised count fragments that must never be mistaken for balances or totals
 // (e.g. "Closing Balance as on 27-12-2026" must NOT parse "27" as ₹27.00).

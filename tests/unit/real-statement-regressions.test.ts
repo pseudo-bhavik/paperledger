@@ -61,15 +61,22 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(metaNoBal.openingBalancePaise).toBeNull();
 
     const metaWithBal = extractHeaderFooterMeta([
-      'Opening Balance as on 01-01-2026: 50,000.00(Cr)',
+      '- - Opening Balance - - - 50,000.00',
       'Closing Balance as on 27-12-2026, 48,750.50',
       'Total Debits (Count: 27): 2,500.00',
       'Total Credits (Count: 14): 1,250.50',
     ]);
-    expect(metaWithBal.openingBalancePaise).toBe(5000000);
+    expect(metaWithBal.openingBalancePaise).toBe(5000000); // placeholder "- " MUST NOT flip sign negative!
     expect(metaWithBal.closingBalancePaise).toBe(4875050);
     expect(metaWithBal.printedTotalDebitPaise).toBe(250000);
     expect(metaWithBal.printedTotalCreditPaise).toBe(125050);
+
+    const metaNegative = extractHeaderFooterMeta([
+      'Opening Balance: -12,345.67',
+      'Closing Balance: -₹9,876.54',
+    ]);
+    expect(metaNegative.openingBalancePaise).toBe(-1234567);
+    expect(metaNegative.closingBalancePaise).toBe(-987654);
   });
 
   it('filters trailing CSV summary/disclaimer rows into ignoredLines without breaking balances', () => {
@@ -268,12 +275,15 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(
       crossCheckReferences('UPI/MERCHANT/612345678901/Payment', 'UPI-612345678901').consistent,
     ).toBe(true);
-    // Genuine mismatches MUST still be caught!
     expect(
       crossCheckReferences('UPI/MERCHANT/612345678999/Payment', 'UPI-612345678901').consistent,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       crossCheckReferences('IMPS/MERCHANT/612345678999/Note', 'IMPS-612345678901').consistent,
+    ).toBe(true);
+    // Genuine unprefixed RRN and contiguous RBI UTR mismatches MUST still be caught!
+    expect(
+      crossCheckReferences('UPI/MERCHANT/612345678999/Payment', '612345678901').consistent,
     ).toBe(false);
     expect(
       crossCheckReferences('NEFT HDFCN520260401999999 ACME', 'HDFCN520260401123456').consistent,

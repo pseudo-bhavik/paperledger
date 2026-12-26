@@ -46,9 +46,10 @@ export interface RefCrossCheckResult {
   mismatchNote: string | null;
 }
 
+// Hyphenated mode-prefixed internal bank references (e.g. "NEFT-001234567890", "UPI-612345678901", "IMPS-612345678901")
+// are bank-assigned sequence/ref numbers and often differ from the NPCI RRN or RBI UTR inside narration.
 const INTERNAL_MODE_REF_RE =
-  /^(?:NEFT|RTGS|NACH|CMS|ACH|ECS|CLG|MBNK|IBNK|CRDR|CHQ|TRF|ATM|POS|INT|CHG|TAX|BILL|AUTO)-\d+$/i;
-const RRN_MODE_REF_RE = /^(?:UPI|IMPS|MMT)-(\d{12})$/i;
+  /^(?:NEFT|RTGS|IMPS|UPI|MMT|NACH|CMS|ACH|ECS|CLG|MBNK|IBNK|CRDR|CHQ|TRF|ATM|POS|INT|CHG|TAX|BILL|AUTO)-\d+$/i;
 
 /**
  * Cross-checks the explicit reference column against any UTR/RRN found inside the narration.
@@ -62,17 +63,11 @@ export function crossCheckReferences(
     return { consistent: true, mismatchNote: null };
   }
 
-  // Hyphenated mode-prefixed internal bank references (e.g. "NEFT-001234567890", "RTGS-123456789012")
-  // are bank sequence numbers, NOT RBI UTRs — never false-flag them against the narration's RBI UTR.
   if (INTERNAL_MODE_REF_RE.test(rawRef)) {
     return { consistent: true, mismatchNote: null };
   }
 
-  // For UPI/IMPS/MMT with a 12-digit RRN after a hyphen, cross-check the 12-digit RRN itself.
-  const rrnModeMatch = RRN_MODE_REF_RE.exec(rawRef);
-  const cleanRef = rrnModeMatch && rrnModeMatch[1]
-    ? rrnModeMatch[1]
-    : rawRef.replace(/[^A-Z0-9]/g, '');
+  const cleanRef = rawRef.replace(/[^A-Z0-9]/g, '');
   if (!cleanRef || /^0+$/.test(cleanRef)) {
     return { consistent: true, mismatchNote: null };
   }
