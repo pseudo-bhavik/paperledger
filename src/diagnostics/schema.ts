@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REPORT_SCHEMA_VERSION } from '../lib/version';
+import { REPORT_SCHEMA_VERSION } from '../lib/version.js';
 
 // Disable Zod v4's Function('') JIT probe so strict CSP without 'unsafe-eval' has zero violations.
 z.config({ jitless: true });

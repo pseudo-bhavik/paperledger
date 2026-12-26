@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { NormalizedRequest, NormalizedResponse } from './reportCore';
-import type { DbExecutor, QueryResult } from './security';
+import type { NormalizedRequest, NormalizedResponse } from './reportCore.js';
+import type { DbExecutor, QueryResult } from './security.js';
 
 export function createNeonExecutor(databaseUrl: string): DbExecutor {
   const sql = neon(databaseUrl, { fullResults: true });

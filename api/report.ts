@@ -5,8 +5,8 @@ import {
   readRawBody,
   resolveAllowedOrigins,
   sendNormalizedResponse,
-} from './_lib/db';
-import { handleReportRequest } from './_lib/reportCore';
+} from './_lib/db.js';
+import { handleReportRequest } from './_lib/reportCore.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const dbUrl = process.env['DATABASE_URL'];

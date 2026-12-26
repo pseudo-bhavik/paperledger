@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleAdminRequest } from './_lib/adminCore';
+import { handleAdminRequest } from './_lib/adminCore.js';
 import {
   createNeonExecutor,
   normalizeIncomingRequest,
   readRawBody,
   resolveAllowedOrigins,
   sendNormalizedResponse,
-} from './_lib/db';
+} from './_lib/db.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const dbUrl = process.env['DATABASE_URL'];

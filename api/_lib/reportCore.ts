@@ -1,4 +1,4 @@
-import { DeleteReportBodySchema, validateReportPayload, type ConversionReport } from '../../src/diagnostics/schema';
+import { DeleteReportBodySchema, validateReportPayload, type ConversionReport } from '../../src/diagnostics/schema.js';
 import {
   checkAndIncrementRateLimit,
   extractEphemeralIpHint,
@@ -6,7 +6,7 @@ import {
   makeDailyBucketKey,
   timingSafeEqualStr,
   type DbExecutor,
-} from './security';
+} from './security.js';
 
 export interface NormalizedRequest {
   method: string;

@@ -1,5 +1,5 @@
-import type { ConversionReport } from '../../src/diagnostics/schema';
-import type { NormalizedRequest, NormalizedResponse } from './reportCore';
+import type { ConversionReport } from '../../src/diagnostics/schema.js';
+import type { NormalizedRequest, NormalizedResponse } from './reportCore.js';
 import {
   ADMIN_COOKIE_NAME,
   clearRateLimitBucket,
@@ -13,7 +13,7 @@ import {
   timingSafeEqualStr,
   verifyAdminSessionCookie,
   type DbExecutor,
-} from './security';
+} from './security.js';
 
 export interface AdminHandlerDeps {
   db: DbExecutor;

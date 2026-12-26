@@ -52,6 +52,14 @@ function makePayload(revision, trigger) {
   };
 }
 
+async function assertRes(res, cond, msg) {
+  if (!cond) {
+    const text = (await res.text().catch(() => '')).slice(0, 400);
+    throw new Error(`CHECK FAILED: ${msg} (got HTTP ${res.status}, body: ${text})`);
+  }
+  console.log(`PASS: ${msg}`);
+}
+
 function assert(cond, msg) {
   if (!cond) throw new Error(`CHECK FAILED: ${msg}`);
   console.log(`PASS: ${msg}`);
@@ -68,7 +76,7 @@ const evil = await fetch(`${base}/api/report`, {
   headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
   body: JSON.stringify(makePayload(1, 'conversion_complete')),
 });
-assert(evil.status === 403, 'Origin check rejects https://evil.example (403)');
+await assertRes(evil, evil.status === 403, 'Origin check rejects https://evil.example (403)');
 
 const r1 = await fetch(`${base}/api/report`, {
   method: 'POST',
