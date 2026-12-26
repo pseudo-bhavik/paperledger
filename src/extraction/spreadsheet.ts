@@ -3,7 +3,7 @@ import { solveAnyBankLayout } from '../templates/anyBankSolver';
 import { extractHeaderFooterMeta } from '../templates/autoDetect';
 import { detectTemplateFromText, matchHeaderRow } from '../templates/registry';
 import type { BankTemplate, ColumnRole } from '../templates/schema';
-import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from './ignoredLines';
+import { isHarmlessSummaryFooterLine, isKnownSummaryOrPageLine, lineContainsDateOrAmount } from './ignoredLines';
 import { buildRowsFromGrid, revalidateDocument } from './rowBuilder';
 import type {
   DateOrderPreference,
@@ -114,7 +114,7 @@ export function buildDocumentFromSpreadsheetRows(opts: {
         y: (headerIdx + 1 + ri) / Math.max(nonEmpty.length, 1),
         text: joined,
         reason: 'footer_summary',
-        hasDateOrAmount: !isKnownSummary && lineContainsDateOrAmount(joined),
+        hasDateOrAmount: !isHarmlessSummaryFooterLine(joined) && lineContainsDateOrAmount(joined),
         bbox: null,
       });
       continue;

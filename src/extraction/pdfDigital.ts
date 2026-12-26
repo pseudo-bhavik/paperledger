@@ -9,7 +9,11 @@ import type { BankTemplate, ColumnRole } from '../templates/schema';
 import { parseStatementDate } from '../domain/dates';
 import { parseIndianMoneyToPaise } from '../domain/money';
 import { sha256Hex } from '../domain/validation';
-import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from './ignoredLines';
+import {
+  isHarmlessSummaryFooterLine,
+  isKnownSummaryOrPageLine,
+  lineContainsDateOrAmount,
+} from './ignoredLines';
 import { buildRowsFromGrid, revalidateDocument } from './rowBuilder';
 import type {
   BBox,
@@ -718,6 +722,22 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
       continue;
     }
 
+    const hasLaterHeaderSamePage = Array.from(headerLineIndices).some(
+      (hi) => hi > li && allLines[hi]?.page === line.page,
+    );
+    if (hasLaterHeaderSamePage) {
+      ignoredLines.push({
+        id: globalThis.crypto.randomUUID(),
+        page: line.page,
+        y: line.y / Math.max(dim.height, 1),
+        text: line.text,
+        reason: 'pre_header_banner',
+        hasDateOrAmount: !isKnownSummaryOrPageLine(line.text) && lineContainsDateOrAmount(line.text),
+        bbox: assigned.rowBBox,
+      });
+      continue;
+    }
+
     const startsSummaryBlock =
       /^(?:statement\s*summary|account\s*summary|end\s*of\s*statement|disclaimer|important\s*(?:note|information)|legend|abbreviations)\b/i.test(
         line.text.trim(),
@@ -733,7 +753,8 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
         y: line.y / Math.max(dim.height, 1),
         text: line.text,
         reason: 'footer_summary',
-        hasDateOrAmount: !isBoilerplateFooterOrHeader(line.text) && lineContainsDateOrAmount(line.text),
+        hasDateOrAmount:
+          !isHarmlessSummaryFooterLine(line.text) && lineContainsDateOrAmount(line.text),
         bbox: assigned.rowBBox,
       });
       continue;

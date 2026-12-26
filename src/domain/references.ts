@@ -80,6 +80,14 @@ export function crossCheckReferences(
     return { consistent: true, mismatchNote: null };
   }
 
+  // Card/POS/ATM slash-delimited narrations (e.g. "PCD/1234/MERCHANT/123456789012/23:25")
+  // often embed an acquirer/switch trace number that differs from the bank's settlement RRN.
+  // Only skip unprefixed 12-digit RRN checks on these card/POS/ATM narrations; contiguous RBI UTRs remain strict.
+  const isCardPosAtmNarration = /^(?:PCD|POS|ATM|ATL|ECOM|NFS|VPS|IPS)\//i.test(narration.trim());
+  if (isCardPosAtmNarration && /^\d{12}$/.test(cleanRef)) {
+    return { consistent: true, mismatchNote: null };
+  }
+
   const narrRefs = extractReferences(narration);
   if (narrRefs.utrs.length === 0) {
     return { consistent: true, mismatchNote: null };

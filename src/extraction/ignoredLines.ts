@@ -16,6 +16,27 @@ export function lineContainsDateOrAmount(text: string): boolean {
  * (NO bank-specific names). Lines matching this are still recorded visibly in
  * `ignoredLines` for transparency, but do not lock export on their own.
  */
+const SUMMARY_LABEL_AMOUNTS_RE =
+  /^[A-Za-z][A-Za-z0-9 ()&/+\-]{2,45}:\s*(?:₹|Rs\.?|INR)?\s*[\d,.]+(?:\s+(?:₹|Rs\.?|INR)?\s*[\d,.]+)*$/;
+
+/**
+ * Inside an explicit post-table summary/disclaimer section (after "Statement Summary",
+ * "Account Summary", "Important Note", "Disclaimer", "End of Statement", etc.),
+ * dateless `Label: amount` breakdown rows and dateless prose notice sentences (>= 10 words)
+ * are recorded visibly in `ignoredLines` without falsely locking export.
+ * Lines with a real transaction date (dd-mm-yyyy / dd Mon yyyy) STILL lock export!
+ */
+export function isHarmlessSummaryFooterLine(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (isKnownSummaryOrPageLine(t)) return true;
+  if (TXN_DATE_TOKEN_RE.test(t)) return false;
+  if (SUMMARY_LABEL_AMOUNTS_RE.test(t)) return true;
+  const wordCount = t.split(/\s+/).filter((w) => /[A-Za-z]{2,}/.test(w)).length;
+  if (wordCount >= 10) return true;
+  return false;
+}
+
 export function isKnownSummaryOrPageLine(text: string): boolean {
   return /^[^A-Za-z0-9]*(?:opening\s*bal(?:ance|\.)?|closing\s*bal(?:ance|\.)?|total\s*balance|brought\s*forward|carried\s*forward|(?:bal(?:ance)?\s*)?(?:b\/f|c\/f)\b|statement\s*(?:summary|period|generated|date)|account\s*(?:summary|no|number|#)|a\/c\s*(?:no|#)?|ifsc|period\s*[:\-]|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns|dr\b|cr\b)|(?:debit|credit|withdrawal|deposit)\s*(?:count|total)|no\.?\s*of\s*(?:transactions|debits?|credits?)|end\s*of\s*statement|page\s+\d+|computer\s*generated|does\s*not\s*require|this\s*is\s*a\s*system|disclaimer|important\s*(?:note|information)|legend|abbreviations|registered\s*office|note\s*[:\-])/i.test(
     text.trim(),

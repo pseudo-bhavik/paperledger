@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseIndianMoneyToPaise } from '../../src/domain/money';
 import { crossCheckReferences } from '../../src/domain/references';
-import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from '../../src/extraction/ignoredLines';
+import {
+  isHarmlessSummaryFooterLine,
+  isKnownSummaryOrPageLine,
+  lineContainsDateOrAmount,
+} from '../../src/extraction/ignoredLines';
 import {
   assignLineToBands,
   buildColumnBandsFromHeader,
@@ -299,12 +303,33 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(
       crossCheckReferences('NEFT HDFCN520260401999999 ACME', 'HDFCN520260401123456').consistent,
     ).toBe(false);
+    // Card/POS/ATM slash-delimited trace numbers may differ from bank settlement RRN.
+    expect(
+      crossCheckReferences('PCD/1234/EXAMPLE STORE/111122223333/21:10', '444455556666').consistent,
+    ).toBe(true);
+    expect(
+      crossCheckReferences('POS/5678/SAMPLE CAFE/111122223333/12:00', '444455556666').consistent,
+    ).toBe(true);
+    // Non-card unprefixed 12-digit RRN mismatches MUST still be caught!
+    expect(
+      crossCheckReferences('UPI/MERCHANT/111122223333/Payment', '444455556666').consistent,
+    ).toBe(false);
   });
 
-  it('recomputes needsReviewCount/failedCount after applyValidationToRows and ignores dotted circular codes', () => {
+  it('recomputes needsReviewCount/failedCount after applyValidationToRows and ignores circular codes & footer prose', () => {
     expect(lineContainsDateOrAmount('Circular REF.23/21.08.008/2022-23 issued')).toBe(false);
     expect(lineContainsDateOrAmount('Nominal fee of ₹0.15 per SMS applies')).toBe(true);
     expect(lineContainsDateOrAmount('Balance 1,234.56')).toBe(true);
+    // Inside an explicit summary/disclaimer section, dateless Label:amt and legal prose are harmless,
+    // while dated transaction-like lines STILL lock export!
+    expect(isHarmlessSummaryFooterLine('Savings Account (SA): 10,000.00 12,000.00')).toBe(true);
+    expect(isHarmlessSummaryFooterLine('Linked Deposit (LD): 50,000.00 40,000.00')).toBe(true);
+    expect(
+      isHarmlessSummaryFooterLine(
+        'A nominal fee of ₹0.15 per SMS will apply for transaction alerts such as UPI and ATM withdrawals.',
+      ),
+    ).toBe(true);
+    expect(isHarmlessSummaryFooterLine('03-01-2026 Late Adjustment REF2 100.00 4,900.00')).toBe(false);
 
     const doc = buildDocumentFromSpreadsheetRows({
       allRows: [
