@@ -890,6 +890,14 @@ export function ReviewScreen({
         const unresolvedRisky = doc.metadata.ignoredLines.filter(
           (l) => l.hasDateOrAmount && !l.resolution,
         );
+        const resolvedOrHarmless = doc.metadata.ignoredLines.filter(
+          (l) => !l.hasDateOrAmount || Boolean(l.resolution),
+        );
+        // Always show EVERY unresolved risky line first (never truncate behind harmless banners!).
+        const displayedIgnored = [
+          ...unresolvedRisky,
+          ...resolvedOrHarmless.slice(0, 60),
+        ];
         return (
           <details
             open={unresolvedRisky.length > 0}
@@ -907,7 +915,7 @@ export function ReviewScreen({
                 : ' — all resolved or harmless banners/summaries'}
             </summary>
             <ul className="m-0 mt-2 max-h-96 list-none space-y-2.5 overflow-y-auto p-0 font-mono text-[0.7rem]">
-              {doc.metadata.ignoredLines.slice(0, 60).map((l) => {
+              {displayedIgnored.map((l) => {
                 const isRisky = l.hasDateOrAmount;
                 return (
                   <li

@@ -15,7 +15,7 @@ export function lineContainsDateOrAmount(text: string): boolean {
  * `ignoredLines` for transparency, but do not lock export on their own.
  */
 export function isKnownSummaryOrPageLine(text: string): boolean {
-  return /^[^A-Za-z0-9]*(?:opening\s*bal(?:ance|\.)?|closing\s*bal(?:ance|\.)?|brought\s*forward|carried\s*forward|(?:bal(?:ance)?\s*)?(?:b\/f|c\/f)\b|statement\s*(?:summary|period|generated|date)|account\s*(?:summary|no|number|#)|a\/c\s*(?:no|#)?|ifsc|period\s*[:\-]|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns|dr\b|cr\b)|(?:debit|credit|withdrawal|deposit)\s*(?:count|total)|no\.?\s*of\s*(?:transactions|debits?|credits?)|end\s*of\s*statement|page\s+\d+|computer\s*generated|does\s*not\s*require|this\s*is\s*a\s*system|disclaimer|important\s*(?:note|information)|legend|abbreviations|registered\s*office|note\s*[:\-])/i.test(
+  return /^[^A-Za-z0-9]*(?:opening\s*bal(?:ance|\.)?|closing\s*bal(?:ance|\.)?|total\s*balance|brought\s*forward|carried\s*forward|(?:bal(?:ance)?\s*)?(?:b\/f|c\/f)\b|statement\s*(?:summary|period|generated|date)|account\s*(?:summary|no|number|#)|a\/c\s*(?:no|#)?|ifsc|period\s*[:\-]|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns|dr\b|cr\b)|(?:debit|credit|withdrawal|deposit)\s*(?:count|total)|no\.?\s*of\s*(?:transactions|debits?|credits?)|end\s*of\s*statement|page\s+\d+|computer\s*generated|does\s*not\s*require|this\s*is\s*a\s*system|disclaimer|important\s*(?:note|information)|legend|abbreviations|registered\s*office|note\s*[:\-])/i.test(
     text.trim(),
   );
 }
