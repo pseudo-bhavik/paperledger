@@ -1,0 +1,21 @@
+{
+  "templateId": "union_v1",
+  "bankId": "union",
+  "displayName": "Union Bank of India",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["UNION BANK OF INDIA", "UBIN0"],
+  "headerKeywords": {
+    "date": ["date", "tran date"],
+    "valueDate": ["value date"],
+    "narration": ["remarks", "particulars", "description"],
+    "reference": ["tran id", "ref no", "chq no"],
+    "debit": ["debit", "withdrawal"],
+    "credit": ["credit", "deposit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

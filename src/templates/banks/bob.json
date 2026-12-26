@@ -1,0 +1,21 @@
+{
+  "templateId": "bob_v1",
+  "bankId": "bob",
+  "displayName": "Bank of Baroda",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["BANK OF BARODA", "BARB0"],
+  "headerKeywords": {
+    "date": ["date", "txn date"],
+    "valueDate": ["value date"],
+    "narration": ["particulars", "description"],
+    "reference": ["chq no", "ref no"],
+    "debit": ["withdrawal", "debit"],
+    "credit": ["deposit", "credit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

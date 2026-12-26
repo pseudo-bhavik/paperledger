@@ -1,0 +1,21 @@
+{
+  "templateId": "canara_v1",
+  "bankId": "canara",
+  "displayName": "Canara Bank",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["CANARA BANK", "CNRB0"],
+  "headerKeywords": {
+    "date": ["txn date", "date"],
+    "valueDate": ["value date"],
+    "narration": ["description", "particulars"],
+    "reference": ["cheque no", "chq no", "ref no"],
+    "debit": ["debit", "withdrawal"],
+    "credit": ["credit", "deposit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

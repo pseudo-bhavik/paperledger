@@ -1,0 +1,20 @@
+{
+  "PP-OCRv5_mobile_det.tar": {
+    "path": "/vendor/models/paddleocr/PP-OCRv5_mobile_det.tar",
+    "bytes": 4843520,
+    "sha256": "781056046c9ed77a15c94681605db6a0f62317c2e9cce6931c71da2478d4bc30",
+    "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_onnx_infer.tar"
+  },
+  "en_PP-OCRv5_mobile_rec.tar": {
+    "path": "/vendor/models/paddleocr/en_PP-OCRv5_mobile_rec.tar",
+    "bytes": 7874560,
+    "sha256": "4424e851309b291b00aab8191cd4314cefbd2d1b2381ff8994019d262fa95e28",
+    "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/en_PP-OCRv5_mobile_rec_onnx_infer.tar"
+  },
+  "eng.traineddata": {
+    "path": "/vendor/tesseract/lang/eng.traineddata",
+    "bytes": 4113088,
+    "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+    "source": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata"
+  }
+}

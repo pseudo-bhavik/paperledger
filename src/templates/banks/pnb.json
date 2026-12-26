@@ -1,0 +1,21 @@
+{
+  "templateId": "pnb_v1",
+  "bankId": "pnb",
+  "displayName": "Punjab National Bank (PNB)",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["PUNJAB NATIONAL BANK", "PUNB0"],
+  "headerKeywords": {
+    "date": ["date", "transaction date"],
+    "valueDate": ["value date"],
+    "narration": ["description", "particulars"],
+    "reference": ["cheque no", "ref no", "instrument id"],
+    "debit": ["withdrawal", "debit", "dr"],
+    "credit": ["deposit", "credit", "cr"],
+    "amount": ["amount"],
+    "drcr": ["type", "dr/cr"],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

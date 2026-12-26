@@ -1,0 +1,21 @@
+{
+  "templateId": "idfc_first_v1",
+  "bankId": "idfc_first",
+  "displayName": "IDFC First Bank",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["IDFC FIRST BANK", "IDFB0"],
+  "headerKeywords": {
+    "date": ["transaction date", "date"],
+    "valueDate": ["value date"],
+    "narration": ["particulars", "description"],
+    "reference": ["cheque no", "ref no", "utr"],
+    "debit": ["debit", "withdrawal"],
+    "credit": ["credit", "deposit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

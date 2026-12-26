@@ -1,0 +1,119 @@
+@import '@fontsource/newsreader/400.css';
+@import '@fontsource/newsreader/500.css';
+@import '@fontsource/newsreader/600.css';
+@import '@fontsource/newsreader/400-italic.css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import 'tailwindcss';
+
+@theme {
+  --color-paper: #faf7f0;
+  --color-paper-deep: #f2ede2;
+  --color-paper-white: #fdfbf6;
+  --color-ink: #22201c;
+  --color-ink-muted: #595247;
+  --color-rule: #ddd6c8;
+  --color-rule-strong: #857c6d;
+  --color-ledger: #2f5d50;
+  --color-ledger-dark: #23473d;
+  --color-ledger-soft: #e6efec;
+  --color-error: #a32620;
+  --color-error-soft: #f9ebe9;
+  --color-warn: #7d4e08;
+  --color-warn-soft: #f7efe0;
+
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-paper);
+    background-image: url('/paper-grain.svg');
+    background-repeat: repeat;
+    color: var(--color-ink);
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ledger);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ledger-table th {
+  border-bottom: 2px solid var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  text-align: left;
+  padding: 0.625rem 0.75rem;
+}
+
+.ledger-table th.text-right {
+  text-align: right;
+}
+
+.ledger-table td {
+  border-bottom: 1px solid var(--color-rule);
+  padding: 0.6875rem 0.75rem;
+  vertical-align: top;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--color-ledger);
+  color: var(--color-paper);
+  padding: 0.75rem 1.25rem;
+  font-weight: 500;
+  z-index: 100;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+}
+
+@media print {
+  body {
+    background-image: none;
+  }
+}

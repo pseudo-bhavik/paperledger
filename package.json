@@ -1,0 +1,63 @@
+{
+  "name": "paperledger",
+  "private": true,
+  "version": "0.1.0-beta.1",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "predev": "node scripts/copy-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-assets.mjs",
+    "build": "tsc --noEmit && vite build",
+    "postbuild": "node scripts/archive-sourcemaps.mjs",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "verify:p1": "npm run typecheck && npm run test && npm run build && npm run test:e2e"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "6.0.0",
+    "@fontsource/ibm-plex-sans": "6.0.0",
+    "@fontsource/newsreader": "6.0.0",
+    "@neondatabase/serverless": "1.2.2",
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-virtual": "3.15.4",
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "dexie": "4.4.7",
+    "onnxruntime-web": "1.31.1",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0",
+    "utif2": "4.1.0",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22.15.21",
+    "@types/papaparse": "5.5.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "fake-indexeddb": "6.2.9",
+    "fast-check": "5.0.1",
+    "fast-xml-parser": "5.12.2",
+    "pdf-lib": "1.17.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2",
+    "workbox-build": "7.4.1"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "templateId": "icici_v1",
+  "bankId": "icici",
+  "displayName": "ICICI Bank",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["ICICI BANK", "ICIC0"],
+  "headerKeywords": {
+    "date": ["transaction date", "value date", "date"],
+    "valueDate": ["value date"],
+    "narration": ["transaction remarks", "particulars", "description"],
+    "reference": ["cheque number", "chq no", "ref no"],
+    "debit": ["withdrawal amount", "withdrawal", "debit"],
+    "credit": ["deposit amount", "deposit", "credit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}

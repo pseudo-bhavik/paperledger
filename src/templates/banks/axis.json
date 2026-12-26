@@ -1,0 +1,21 @@
+{
+  "templateId": "axis_v1",
+  "bankId": "axis",
+  "displayName": "Axis Bank",
+  "version": 1,
+  "verifiedWithRealFiles": false,
+  "detectPatterns": ["AXIS BANK", "UTIB0"],
+  "headerKeywords": {
+    "date": ["tran date", "date"],
+    "valueDate": ["value date"],
+    "narration": ["particulars", "narration"],
+    "reference": ["chq no", "ref no"],
+    "debit": ["debit", "withdrawal"],
+    "credit": ["credit", "deposit"],
+    "amount": [],
+    "drcr": [],
+    "balance": ["balance"]
+  },
+  "defaultOrder": "oldest_first",
+  "singleAmountMode": false
+}
