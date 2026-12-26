@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseIndianMoneyToPaise } from '../../src/domain/money';
 import { crossCheckReferences } from '../../src/domain/references';
-import { isKnownSummaryOrPageLine } from '../../src/extraction/ignoredLines';
+import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from '../../src/extraction/ignoredLines';
 import {
   assignLineToBands,
   buildColumnBandsFromHeader,
   refineNumericPairBands,
   splitGeometricAmountBand,
 } from '../../src/extraction/pdfDigital';
+import { revalidateDocument } from '../../src/extraction/rowBuilder';
 import { buildDocumentFromSpreadsheetRows } from '../../src/extraction/spreadsheet';
 import { extractHeaderFooterMeta } from '../../src/templates/autoDetect';
 import { matchHeaderRow } from '../../src/templates/registry';
@@ -298,5 +299,29 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(
       crossCheckReferences('NEFT HDFCN520260401999999 ACME', 'HDFCN520260401123456').consistent,
     ).toBe(false);
+  });
+
+  it('recomputes needsReviewCount/failedCount after applyValidationToRows and ignores dotted circular codes', () => {
+    expect(lineContainsDateOrAmount('Circular REF.23/21.08.008/2022-23 issued')).toBe(false);
+    expect(lineContainsDateOrAmount('Nominal fee of ₹0.15 per SMS applies')).toBe(true);
+    expect(lineContainsDateOrAmount('Balance 1,234.56')).toBe(true);
+
+    const doc = buildDocumentFromSpreadsheetRows({
+      allRows: [
+        ['Date', 'Description', 'Chq/Ref No', 'Debit', 'Credit', 'Balance'],
+        ['15-01-2026', 'NEFT ABCDH01234567890 VENDOR', 'ABCDH01234567999', '', '1,000.00', '1,000.00'],
+      ],
+      fileName: 'synthetic-confirm.csv',
+      fileSizeBytes: 128,
+      inputType: 'csv',
+      contentFingerprint: 'confirm1',
+      loadMs: 1,
+    });
+    expect(doc.validation.needsReviewCount).toBe(1);
+    const confirmed = doc.rows.map((r) => ({ ...r, userConfirmed: true }));
+    const res = revalidateDocument(confirmed, doc.metadata);
+    expect(res.rows[0]?.status).toBe('verified');
+    expect(res.validation.needsReviewCount).toBe(0);
+    expect(res.validation.exportLocked).toBe(false);
   });
 });

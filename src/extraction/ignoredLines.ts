@@ -1,5 +1,7 @@
-export const TXN_DATE_TOKEN_RE = /\b\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.]\d{2,4}\b/;
-export const DECIMAL_MONEY_TOKEN_RE = /\b\d{1,3}(?:,\d{2,3})*\.\d{2}\b|\b\d+\.\d{2}\b/;
+export const TXN_DATE_TOKEN_RE =
+  /\b\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.](?:\d{4}|\d{2})(?![.\d])\b/;
+export const DECIMAL_MONEY_TOKEN_RE =
+  /(?<![.\d])\b(?:\d{1,3}(?:,\d{2,3})*\.\d{2}|\d+\.\d{2})(?![.\d])\b/;
 
 /**
  * Checks whether an ignored line looks like it may contain transaction data

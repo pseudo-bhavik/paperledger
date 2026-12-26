@@ -268,5 +268,14 @@ export function revalidateDocument(
 ) {
   const validation = validateStatement(rows, metadata, overlaps);
   const updatedRows = applyValidationToRows(rows, validation);
-  return { rows: updatedRows, validation };
+  let failedCount = 0;
+  let needsReviewCount = 0;
+  for (const r of updatedRows) {
+    if (r.status === 'failed') failedCount++;
+    else if (r.status === 'needs_review') needsReviewCount++;
+  }
+  return {
+    rows: updatedRows,
+    validation: { ...validation, failedCount, needsReviewCount },
+  };
 }
