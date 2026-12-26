@@ -281,6 +281,16 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(
       crossCheckReferences('IMPS/MERCHANT/612345678999/Note', 'IMPS-612345678901').consistent,
     ).toBe(true);
+    expect(
+      crossCheckReferences('NEFT ABCDH01234567890 SYNTHETIC CORP', 'NEFTINW-0123456789').consistent,
+    ).toBe(true);
+    expect(
+      crossCheckReferences('NEFT WXYZS26040199999 SAMPLE LTD', 'NEFTOUT-9876543210').consistent,
+    ).toBe(true);
+    // ATM terminal/location words followed by a 6-digit date MUST NOT be misread as an RBI UTR.
+    expect(
+      crossCheckReferences('ATM/1234/567890/CENTRALSQUARE260226/10:15', '123456789012').consistent,
+    ).toBe(true);
     // Genuine unprefixed RRN and contiguous RBI UTR mismatches MUST still be caught!
     expect(
       crossCheckReferences('UPI/MERCHANT/612345678999/Payment', '612345678901').consistent,

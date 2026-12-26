@@ -18,8 +18,8 @@ export function extractReferences(text: string): ExtractedReferences {
 
   const utrs = new Set<string>();
   for (const m of upper.match(NEFT_RTGS_UTR_RE) ?? []) {
-    // Exclude IFSC codes (11 chars, handled separately) and pure-letter words.
-    if (/\d/.test(m) && m.length >= 16 && m.length <= 22 && !ifscs.includes(m)) {
+    // Exclude IFSC codes (11 chars, handled separately), pure-letter words, and merchant/location+date tokens (>6 leading letters).
+    if (/\d/.test(m) && m.length >= 16 && m.length <= 22 && !ifscs.includes(m) && !/^[A-Z]{7,}/.test(m)) {
       utrs.add(m);
     }
   }
@@ -46,10 +46,10 @@ export interface RefCrossCheckResult {
   mismatchNote: string | null;
 }
 
-// Hyphenated mode-prefixed internal bank references (e.g. "NEFT-001234567890", "UPI-612345678901", "IMPS-612345678901")
+// Hyphenated mode-prefixed internal bank references (e.g. "NEFTINW-0012345678", "NEFT-001234567890", "UPI-612345678901")
 // are bank-assigned sequence/ref numbers and often differ from the NPCI RRN or RBI UTR inside narration.
 const INTERNAL_MODE_REF_RE =
-  /^(?:NEFT|RTGS|IMPS|UPI|MMT|NACH|CMS|ACH|ECS|CLG|MBNK|IBNK|CRDR|CHQ|TRF|ATM|POS|INT|CHG|TAX|BILL|AUTO)-\d+$/i;
+  /^(?:NEFT(?:INW|OUT)?|RTGS(?:INW|OUT)?|IMPS(?:INW|OUT)?|UPI|MMT|NACH|CMS|ACH|ECS|CLG|MBNK|IBNK|MOB|INB|ONL|MB|IB|FD|TD|RD|SWP|CRDR|CHQ|TRF|ATM|POS|INT|CHG|TAX|BILL|AUTO)-\d+$/i;
 
 /**
  * Cross-checks the explicit reference column against any UTR/RRN found inside the narration.
