@@ -127,15 +127,68 @@ function groupFragmentsIntoLines(items: TextFragment[]): TextLine[] {
   return lines.sort((a, b) => a.page - b.page || a.y - b.y);
 }
 
-interface ColumnBand {
+export interface ColumnBand {
   index: number;
   x0: number;
   x1: number;
   headerText: string;
 }
 
-function buildColumnBandsFromHeader(line: TextLine, pageWidth: number): ColumnBand[] {
-  // Cluster closely spaced fragments (same column header phrase) into bands.
+const HEADER_DEBIT_RE = /\b(?:withdrawal|debit)\b|\(\s*dr\.?\s*\)/i;
+const HEADER_CREDIT_RE = /\b(?:deposit|credit)\b|\(\s*cr\.?\s*\)/i;
+const HEADER_SINGLE_DRCR_SLASH_RE = /\b(?:debit|withdrawal)\s*\/\s*(?:credit|deposit)\b/i;
+
+function detectHeaderTokenRole(text: string): ColumnRole | null {
+  const t = text.toLowerCase().trim();
+  if (!t) return null;
+  if (HEADER_SINGLE_DRCR_SLASH_RE.test(t)) return 'amount';
+  const hasDr = HEADER_DEBIT_RE.test(t);
+  const hasCr = HEADER_CREDIT_RE.test(t);
+  if (hasDr && !hasCr) return 'debit';
+  if (hasCr && !hasDr) return 'credit';
+  if (/\bvalue\s*(?:date|dt)\b/.test(t)) return 'valueDate';
+  if (/\b(?:date|dt)\b/.test(t)) return 'date';
+  if (/\bbalance\b/.test(t)) return 'balance';
+  if (/\b(?:chq|cheque|ref|utr|instrument)\b/.test(t)) return 'reference';
+  if (/\b(?:description|particulars|narration|remarks)\b/.test(t)) return 'narration';
+  return null;
+}
+
+function shouldPreventHeaderMerge(groupSoFar: TextFragment[], nextItem: TextFragment): boolean {
+  const prevText = groupSoFar.map((g) => g.text.trim()).join(' ');
+  const nextText = nextItem.text.trim();
+  if (!prevText || !nextText) return false;
+  // Never glue distinct adjacent header roles (e.g. "Withdrawal (Dr.)" + "Deposit (Cr.)" even <10pt apart).
+  const prevRole = detectHeaderTokenRole(prevText);
+  const nextRole = detectHeaderTokenRole(nextText);
+  if (prevRole && nextRole && prevRole !== nextRole) return true;
+  if (HEADER_DEBIT_RE.test(prevText) && HEADER_CREDIT_RE.test(nextText) && !HEADER_SINGLE_DRCR_SLASH_RE.test(`${prevText} ${nextText}`)) {
+    return true;
+  }
+  if (HEADER_CREDIT_RE.test(prevText) && HEADER_DEBIT_RE.test(nextText) && !HEADER_SINGLE_DRCR_SLASH_RE.test(`${prevText} ${nextText}`)) {
+    return true;
+  }
+  return false;
+}
+
+function splitCombinedDebitCreditText(text: string): [string, string] | null {
+  if (HEADER_SINGLE_DRCR_SLASH_RE.test(text)) return null;
+  const drMatch = HEADER_DEBIT_RE.exec(text);
+  const crMatch = HEADER_CREDIT_RE.exec(text);
+  if (!drMatch || !crMatch) return null;
+  // Split at the boundary before the second role phrase (debit left, credit right).
+  const splitIdx = drMatch.index < crMatch.index
+    ? crMatch.index
+    : drMatch.index;
+  const left = text.slice(0, splitIdx).trim();
+  const right = text.slice(splitIdx).trim();
+  if (!left || !right) return null;
+  return [left, right];
+}
+
+export function buildColumnBandsFromHeader(line: Pick<TextLine, 'items'>, pageWidth: number): ColumnBand[] {
+  // Cluster closely spaced fragments (same column header phrase) into bands,
+  // refusing to glue fragments that cross distinct column roles.
   const sorted = [...line.items].sort((a, b) => a.x - b.x);
   const groups: TextFragment[][] = [];
   for (const item of sorted) {
@@ -146,34 +199,113 @@ function buildColumnBandsFromHeader(line: TextLine, pageWidth: number): ColumnBa
     }
     const last = prev[prev.length - 1]!;
     const gap = item.x - (last.x + last.w);
-    if (gap <= Math.max(10, last.h * 0.9)) {
+    if (gap <= Math.max(10, last.h * 0.9) && !shouldPreventHeaderMerge(prev, item)) {
       prev.push(item);
     } else {
       groups.push([item]);
     }
   }
 
-  return groups.map((grp, idx) => {
+  const rawBands: ColumnBand[] = [];
+  groups.forEach((grp, idx) => {
     const first = grp[0]!;
     const last = grp[grp.length - 1]!;
     const prevGrpLast = idx > 0 ? groups[idx - 1]![groups[idx - 1]!.length - 1]! : null;
     const nextGrpFirst = idx + 1 < groups.length ? groups[idx + 1]![0]! : null;
     const midLeft = prevGrpLast ? (prevGrpLast.x + prevGrpLast.w + first.x) / 2 : 0;
     const midRight = nextGrpFirst ? (last.x + last.w + nextGrpFirst.x) / 2 : pageWidth;
-    return {
-      index: idx,
-      x0: midLeft,
-      x1: midRight,
-      headerText: grp.map((t) => t.text.trim()).join(' '),
-    };
+    const headerText = grp.map((t) => t.text.trim()).join(' ');
+    const splitPair = splitCombinedDebitCreditText(headerText);
+    if (splitPair) {
+      // Initial proportional split (refined geometrically from right-aligned row numbers below).
+      const ratio = splitPair[0].length / Math.max(1, splitPair[0].length + splitPair[1].length);
+      const midSplit = midLeft + (midRight - midLeft) * ratio;
+      rawBands.push({ index: rawBands.length, x0: midLeft, x1: midSplit, headerText: splitPair[0] });
+      rawBands.push({ index: rawBands.length, x0: midSplit, x1: midRight, headerText: splitPair[1] });
+    } else {
+      rawBands.push({ index: rawBands.length, x0: midLeft, x1: midRight, headerText });
+    }
+  });
+  return rawBands;
+}
+
+/**
+ * Refines the horizontal split between adjacent right-aligned numeric columns (e.g. debit/credit)
+ * using the actual right edges (x + w) of numeric/dash tokens in body rows.
+ * Right edges are invariant to number width (50.00 vs 1,45,000.00), avoiding wide-number bleed.
+ */
+export function refineNumericPairBands(
+  bands: ColumnBand[],
+  mapping: Record<number, ColumnRole>,
+  bodyLines: Pick<TextLine, 'items'>[],
+): ColumnBand[] {
+  const drEntry = Object.entries(mapping).find(([, r]) => r === 'debit');
+  const crEntry = Object.entries(mapping).find(([, r]) => r === 'credit');
+  if (!drEntry || !crEntry) return bands;
+  const drIdx = Number(drEntry[0]);
+  const crIdx = Number(crEntry[0]);
+  if (Math.abs(drIdx - crIdx) !== 1) return bands;
+  const leftIdx = Math.min(drIdx, crIdx);
+  const rightIdx = Math.max(drIdx, crIdx);
+  const leftBand = bands[leftIdx];
+  const rightBand = bands[rightIdx];
+  if (!leftBand || !rightBand) return bands;
+
+  const spanX0 = leftBand.x0;
+  const spanX1 = rightBand.x1;
+  const numericRightEdges: number[] = [];
+  const dashRightEdges: number[] = [];
+
+  for (const line of bodyLines) {
+    for (const it of line.items) {
+      const cx = it.x + it.w / 2;
+      if (cx < spanX0 || cx > spanX1) continue;
+      const t = it.text.trim();
+      if (!t) continue;
+      // Split combined dash pair "- -" or two amounts inside a single fragment into two virtual positions.
+      const parts = t.split(/\s+/).filter(Boolean);
+      if (parts.length === 2 && parts.every((p) => /^[-–—]+$/.test(p) || cellLooksNumericAmount(p))) {
+        const target = parts.some((p) => cellLooksNumericAmount(p)) ? numericRightEdges : dashRightEdges;
+        target.push(it.x + it.w * 0.35);
+        target.push(it.x + it.w);
+      } else if (cellLooksNumericAmount(t)) {
+        numericRightEdges.push(it.x + it.w);
+      } else if (/^[-–—]+$/.test(t)) {
+        dashRightEdges.push(it.x + it.w);
+      }
+    }
+  }
+
+  const rightEdges = numericRightEdges.length >= 2 ? numericRightEdges : [...numericRightEdges, ...dashRightEdges];
+  if (rightEdges.length < 2) return bands;
+  rightEdges.sort((a, b) => a - b);
+  let maxGap = 0;
+  let splitAfter = -1;
+  for (let i = 0; i < rightEdges.length - 1; i++) {
+    const gap = rightEdges[i + 1]! - rightEdges[i]!;
+    if (gap > maxGap) {
+      maxGap = gap;
+      splitAfter = i;
+    }
+  }
+  // Only move the boundary when two distinct right-edge clusters clearly exist (>= 8pt apart).
+  if (splitAfter < 0 || maxGap < 8) return bands;
+  const refinedSplit = (rightEdges[splitAfter]! + rightEdges[splitAfter + 1]!) / 2;
+  if (refinedSplit <= spanX0 + 4 || refinedSplit >= spanX1 - 4) return bands;
+
+  return bands.map((b, i) => {
+    if (i === leftIdx) return { ...b, x1: refinedSplit };
+    if (i === rightIdx) return { ...b, x0: refinedSplit };
+    return b;
   });
 }
 
-function assignLineToBands(
-  line: TextLine,
+export function assignLineToBands(
+  line: Pick<TextLine, 'items'>,
   bands: ColumnBand[],
   pageWidth: number,
   pageHeight: number,
+  numericBandIdxs: Set<number> = new Set(),
 ): { cells: string[]; cellBBoxes: (BBox | null)[]; rowBBox: BBox } {
   const cells = bands.map(() => '');
   const boxes: (BBox | null)[] = bands.map(() => null);
@@ -183,9 +315,53 @@ function assignLineToBands(
   let maxX = 0;
   let maxY = 0;
 
+  const placeInBand = (bandIdx: number, text: string, bbox: BBox) => {
+    cells[bandIdx] = cells[bandIdx] ? `${cells[bandIdx]} ${text}` : text;
+    const prevBox = boxes[bandIdx];
+    boxes[bandIdx] = prevBox
+      ? {
+          x0: Math.min(prevBox.x0, bbox.x0),
+          y0: Math.min(prevBox.y0, bbox.y0),
+          x1: Math.max(prevBox.x1, bbox.x1),
+          y1: Math.max(prevBox.y1, bbox.y1),
+        }
+      : { ...bbox };
+  };
+
   for (const item of line.items) {
+    const trimmed = item.text.trim();
     const cx = item.x + item.w / 2;
-    let bandIdx = bands.findIndex((b) => cx >= b.x0 && cx <= b.x1);
+    const xRight = item.x + item.w;
+
+    // For combined dash/amount fragments inside a numeric pair (e.g. "- -"), split tokens across adjacent numeric bands.
+    const twoParts = trimmed.split(/\s+/).filter(Boolean);
+    if (
+      twoParts.length === 2 &&
+      twoParts.every((p) => /^[-–—]+$/.test(p) || cellLooksNumericAmount(p))
+    ) {
+      const leftIdx = bands.findIndex((b) => item.x >= b.x0 - 4 && item.x <= b.x1);
+      const rightIdx = bands.findIndex((b) => xRight >= b.x0 && xRight <= b.x1 + 4);
+      if (leftIdx >= 0 && rightIdx > leftIdx && numericBandIdxs.has(leftIdx) && numericBandIdxs.has(rightIdx)) {
+        const midBBoxX = (item.bbox.x0 + item.bbox.x1) / 2;
+        placeInBand(leftIdx, twoParts[0]!, { ...item.bbox, x1: midBBoxX });
+        placeInBand(rightIdx, twoParts[1]!, { ...item.bbox, x0: midBBoxX });
+        minX = Math.min(minX, item.x);
+        minY = Math.min(minY, item.y);
+        maxX = Math.max(maxX, xRight);
+        maxY = Math.max(maxY, item.y + item.h);
+        continue;
+      }
+    }
+
+    // Use right edge for numeric tokens in numeric columns so wide right-aligned numbers never bleed left.
+    const looksNumeric = cellLooksNumericAmount(trimmed) || /^[-–—]+$/.test(trimmed);
+    const probeX = looksNumeric ? xRight : cx;
+    let bandIdx = looksNumeric
+      ? bands.findIndex((b, idx) => numericBandIdxs.has(idx) && probeX >= b.x0 && probeX <= b.x1 + 2)
+      : -1;
+    if (bandIdx === -1) {
+      bandIdx = bands.findIndex((b) => cx >= b.x0 && cx <= b.x1);
+    }
     if (bandIdx === -1) {
       // Nearest band fallback
       let bestDist = Infinity;
@@ -200,20 +376,11 @@ function assignLineToBands(
       }
     }
     if (bandIdx >= 0) {
-      cells[bandIdx] = cells[bandIdx] ? `${cells[bandIdx]} ${item.text.trim()}` : item.text.trim();
-      const prevBox = boxes[bandIdx];
-      boxes[bandIdx] = prevBox
-        ? {
-            x0: Math.min(prevBox.x0, item.bbox.x0),
-            y0: Math.min(prevBox.y0, item.bbox.y0),
-            x1: Math.max(prevBox.x1, item.bbox.x1),
-            y1: Math.max(prevBox.y1, item.bbox.y1),
-          }
-        : { ...item.bbox };
+      placeInBand(bandIdx, trimmed, item.bbox);
     }
     minX = Math.min(minX, item.x);
     minY = Math.min(minY, item.y);
-    maxX = Math.max(maxX, item.x + item.w);
+    maxX = Math.max(maxX, xRight);
     maxY = Math.max(maxY, item.y + item.h);
   }
 
@@ -375,35 +542,67 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
     declaredPageTotal = headerMeta.declaredPageTotal;
   }
 
-  // Locate header line(s) and build column bands.
+  // Pass 1: find the primary header line and register all repeated header signatures.
   let bands: ColumnBand[] = [];
   let headerMapping: Record<number, ColumnRole> | null = null;
   const headerSignatures = new Set<string>();
-  const rawGridRows: RawTableGrid['rows'] = [];
-  const ignoredLines: IgnoredLine[] = [];
-  let lastPageWithHeader = 1;
-  let inSummaryFooter = false;
+  const headerLineIndices = new Set<number>();
+  let firstHeaderIdx = -1;
 
-  for (const line of allLines) {
+  for (let li = 0; li < allLines.length; li++) {
+    const line = allLines[li]!;
     const dim = pageDimensions[line.page - 1] ?? { width: 595, height: 842 };
     const candidateBands = buildColumnBandsFromHeader(line, dim.width);
     const matched = matchHeaderRow(
       candidateBands.map((b) => b.headerText),
       template,
     );
-
     if (matched) {
       if (bands.length === 0) {
         bands = candidateBands;
         headerMapping = matched;
+        firstHeaderIdx = li;
       }
-      lastPageWithHeader = line.page;
-      inSummaryFooter = false;
+      headerLineIndices.add(li);
       headerSignatures.add(
         candidateBands
           .map((b) => b.headerText.toLowerCase().trim())
           .join('|'),
       );
+    }
+  }
+
+  // Refine adjacent debit/credit split from actual right-aligned numeric positions in body rows.
+  if (bands.length > 0 && headerMapping && firstHeaderIdx >= 0) {
+    const bodyLines = allLines.filter(
+      (ln, idx) => idx > firstHeaderIdx && !headerLineIndices.has(idx) && !isBoilerplateFooterOrHeader(ln.text),
+    );
+    bands = refineNumericPairBands(bands, headerMapping, bodyLines);
+  }
+
+  const numericBandIdxs = new Set<number>();
+  if (headerMapping) {
+    for (const [idxStr, role] of Object.entries(headerMapping)) {
+      if (role === 'debit' || role === 'credit' || role === 'amount' || role === 'balance') {
+        numericBandIdxs.add(Number(idxStr));
+      }
+    }
+  }
+
+  // Pass 2: assign body lines using refined column bands and record skipped lines visibly.
+  const rawGridRows: RawTableGrid['rows'] = [];
+  const ignoredLines: IgnoredLine[] = [];
+  let lastPageWithHeader = 1;
+  let inSummaryFooter = false;
+
+  for (let li = 0; li < allLines.length; li++) {
+    if (li < firstHeaderIdx || firstHeaderIdx === -1) continue;
+    const line = allLines[li]!;
+    const dim = pageDimensions[line.page - 1] ?? { width: 595, height: 842 };
+
+    if (headerLineIndices.has(li)) {
+      lastPageWithHeader = line.page;
+      inSummaryFooter = false;
       if (rawGridRows.length > 0) {
         ignoredLines.push({
           id: globalThis.crypto.randomUUID(),
@@ -423,13 +622,11 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
       continue;
     }
 
-    if (bands.length === 0) continue;
-
-    // Skip repeated headers on subsequent pages (record visibly).
+    const candidateBands = buildColumnBandsFromHeader(line, dim.width);
     const lineSig = candidateBands
       .map((b) => b.headerText.toLowerCase().trim())
       .join('|');
-    const assigned = assignLineToBands(line, bands, dim.width, dim.height);
+    const assigned = assignLineToBands(line, bands, dim.width, dim.height, numericBandIdxs);
     if (headerSignatures.has(lineSig)) {
       ignoredLines.push({
         id: globalThis.crypto.randomUUID(),

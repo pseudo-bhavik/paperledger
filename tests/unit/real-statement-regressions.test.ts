@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { parseIndianMoneyToPaise } from '../../src/domain/money';
+import { isKnownSummaryOrPageLine } from '../../src/extraction/ignoredLines';
+import {
+  assignLineToBands,
+  buildColumnBandsFromHeader,
+  refineNumericPairBands,
+} from '../../src/extraction/pdfDigital';
 import { buildDocumentFromSpreadsheetRows } from '../../src/extraction/spreadsheet';
 import { extractHeaderFooterMeta } from '../../src/templates/autoDetect';
+import { matchHeaderRow } from '../../src/templates/registry';
+import type { TextFragment } from '../../src/types/statement';
+
+function frag(text: string, x: number, y: number, w: number, h = 9, page = 1): TextFragment {
+  return {
+    text,
+    x,
+    y,
+    w,
+    h,
+    page,
+    bbox: { x0: x / 595, y0: y / 842, x1: (x + w) / 595, y1: (y + h) / 842 },
+  };
+}
 
 describe('Real-world statement regressions (synthetic fixtures only)', () => {
   it('parses parenthesised (Cr)/(Dr)/(OD) markers and rejects contradictory signs', () => {
@@ -108,5 +128,77 @@ describe('Real-world statement regressions (synthetic fixtures only)', () => {
     expect(doc.metadata.ignoredLines?.some((l) => l.text.includes('Late Adjustment') && l.hasDateOrAmount)).toBe(true);
     expect(doc.validation.exportLocked).toBe(true);
     expect(doc.validation.lockReasons.some((r) => r.includes('ignored line'))).toBe(true);
+  });
+
+  it('splits tightly spaced or combined Withdrawal/Deposit PDF headers and assigns wide right-aligned amounts accurately', () => {
+    // Case 1: 4 separate fragments separated by only 3pt (< 10pt merge threshold!)
+    const splitHeader = {
+      items: [
+        frag('#', 20, 100, 10),
+        frag('Date', 50, 100, 28),
+        frag('Description', 115, 100, 60),
+        frag('Chq/Ref No.', 265, 100, 58),
+        frag('Withdrawal', 360, 100, 48),
+        frag('(Dr.)', 411, 100, 19),
+        frag('Deposit', 433, 100, 32), // only 3pt gap from (Dr.)!
+        frag('(Cr.)', 468, 100, 19),
+        frag('Balance', 525, 100, 38),
+      ],
+    };
+    const bands1 = buildColumnBandsFromHeader(splitHeader, 595);
+    expect(bands1).toHaveLength(7);
+    const map1 = matchHeaderRow(bands1.map((b) => b.headerText));
+    expect(map1).not.toBeNull();
+    expect(Object.values(map1!)).toContain('debit');
+    expect(Object.values(map1!)).toContain('credit');
+
+    // Case 2: Single combined PDF.js fragment "Withdrawal (Dr.) Deposit (Cr.)"
+    const combinedHeader = {
+      items: [
+        frag('#', 20, 100, 10),
+        frag('Date', 50, 100, 28),
+        frag('Description', 115, 100, 60),
+        frag('Chq/Ref No.', 265, 100, 58),
+        frag('Withdrawal (Dr.) Deposit (Cr.)', 350, 100, 140),
+        frag('Balance', 525, 100, 38),
+      ],
+    };
+    const bands2 = buildColumnBandsFromHeader(combinedHeader, 595);
+    expect(bands2).toHaveLength(7);
+    const map2 = matchHeaderRow(bands2.map((b) => b.headerText));
+    expect(map2).not.toBeNull();
+
+    // Refine boundary using right-aligned body rows: debits end at x=415, credits end at x=495.
+    const bodyLines = [
+      { items: [frag('1', 20, 120, 6), frag('01 Apr 2026', 50, 120, 50), frag('Rent', 115, 120, 25), frag('1,200.00', 375, 120, 40), frag('-1,200.00', 520, 120, 45)] },
+      { items: [frag('2', 20, 136, 6), frag('02 Apr 2026', 50, 136, 50), frag('Sweep Trf Synthetic', 115, 136, 80), frag('1,45,000.00', 430, 136, 65), frag('1,43,800.00', 515, 136, 50)] },
+      { items: [frag('3', 20, 152, 6), frag('03 Apr 2026', 50, 152, 50), frag('Small Receipt', 115, 152, 60), frag('50.00', 470, 152, 25), frag('1,43,850.00', 515, 152, 50)] },
+    ];
+    const refined = refineNumericPairBands(bands2, map2!, bodyLines);
+    const numericIdxs = new Set([4, 5, 6]);
+
+    const r1 = assignLineToBands(bodyLines[0]!, refined, 595, 842, numericIdxs);
+    const r2 = assignLineToBands(bodyLines[1]!, refined, 595, 842, numericIdxs);
+    const r3 = assignLineToBands(bodyLines[2]!, refined, 595, 842, numericIdxs);
+    expect(r1.cells[4]).toBe('1,200.00');
+    expect(r1.cells[5]).toBe('');
+    expect(r2.cells[4]).toBe('');
+    expect(r2.cells[5]).toBe('1,45,000.00'); // wide credit MUST stay in Deposit (Cr.)!
+    expect(r3.cells[4]).toBe('');
+    expect(r3.cells[5]).toBe('50.00');
+
+    // Combined "- -" on opening balance row splits cleanly across debit/credit bands.
+    const openingLine = {
+      items: [frag('-', 20, 110, 4), frag('-', 50, 110, 4), frag('Opening Balance', 115, 110, 70), frag('- -', 405, 110, 92), frag('0.00', 540, 110, 25)],
+    };
+    const r0 = assignLineToBands(openingLine, refined, 595, 842, numericIdxs);
+    expect(r0.cells[4]).toBe('-');
+    expect(r0.cells[5]).toBe('-');
+  });
+
+  it('recognises Opening/Closing Balance summary lines prefixed with multiple dashes', () => {
+    expect(isKnownSummaryOrPageLine('- - Opening Balance - - - 50,000.00')).toBe(true);
+    expect(isKnownSummaryOrPageLine('- - Closing Balance - - - 28,115.17')).toBe(true);
+    expect(isKnownSummaryOrPageLine('01 Apr 2026 Opening Balance Refund 500.00')).toBe(false);
   });
 });

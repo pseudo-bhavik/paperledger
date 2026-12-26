@@ -133,13 +133,13 @@ export function buildRowsFromGrid(opts: BuildRowsOptions): {
     if (drCol !== undefined || crCol !== undefined) {
       drRaw = cell(drCol);
       crRaw = cell(crCol);
-      if (drRaw) {
+      if (drRaw && !/^[-–—]+$/.test(drRaw)) {
         const pm = parseIndianMoneyToPaise(drRaw);
         if (!pm) drIssues.push(`Unparseable debit "${drRaw}"`);
         else if (pm.ambiguousSign) drIssues.push(`Ambiguous sign on debit "${drRaw}"`);
         else if (pm.magnitudePaise > 0) drVal = pm.magnitudePaise;
       }
-      if (crRaw) {
+      if (crRaw && !/^[-–—]+$/.test(crRaw)) {
         const pm = parseIndianMoneyToPaise(crRaw);
         if (!pm) crIssues.push(`Unparseable credit "${crRaw}"`);
         else if (pm.ambiguousSign) crIssues.push(`Ambiguous sign on credit "${crRaw}"`);
@@ -171,7 +171,7 @@ export function buildRowsFromGrid(opts: BuildRowsOptions): {
 
     let balVal: Paise | null = null;
     const balIssues: string[] = [];
-    if (hasBalanceColumn && rawBal) {
+    if (hasBalanceColumn && rawBal && !/^[-–—]+$/.test(rawBal)) {
       const pm = parseIndianMoneyToPaise(rawBal);
       if (!pm) balIssues.push(`Unparseable balance "${rawBal}"`);
       else if (pm.ambiguousSign) balIssues.push(`Ambiguous sign on balance "${rawBal}"`);
