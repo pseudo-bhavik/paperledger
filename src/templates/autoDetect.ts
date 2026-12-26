@@ -17,14 +17,50 @@ export interface ParsedStatementHeaderMeta {
 }
 
 // Capture full dotted/comma numeric spans so malformed OCR like "38.650.25" is rejected by parseIndianMoneyToPaise (never truncated to "38.65").
-const MONEY_TOKEN = '([\\u2212-]?\\s*(?:₹|Rs\\.?|INR)?\\s*\\(?[\\d,.]+\\)?\\s*(?:DR|CR|OD)?\\.?)';
+const MONEY_TOKEN =
+  '([\\u2212-]?\\s*(?:₹|Rs\\.?|INR)?\\s*\\(?[\\d,.]+\\)?\\s*(?:\\(\\s*(?:DR|CR|OD)\\s*\\)|(?:DR|CR|OD)\\.?)?)(?![-/\\d:])';
 
-function pickMoney(line: string, regex: RegExp): Paise | null {
-  const m = regex.exec(line);
-  if (!m || !m[1]) return null;
-  const parsed = parseIndianMoneyToPaise(m[1]);
-  if (!parsed || parsed.ambiguousSign) return null;
-  return parsed.signedPaise;
+// Date/time & parenthesised count fragments that must never be mistaken for balances or totals
+// (e.g. "Closing Balance as on 27-12-2026" must NOT parse "27" as ₹27.00).
+const NON_MONEY_DATE_TIME_RE =
+  /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3,9})[-/.]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?\b|\(\s*(?:count|txns?|transactions?)\s*[:\-]?\s*\d+\s*\)|\b(?:count|no\.?\s*of\s*(?:txns?|transactions?))\s*[:\-]?\s*\d+\b/gi;
+
+function stripDatesAndCounts(line: string): string {
+  return line.replace(NON_MONEY_DATE_TIME_RE, ' ');
+}
+
+function pickMoney(line: string, labelRegex: RegExp): Paise | null {
+  const sanitized = stripDatesAndCounts(line);
+  const labelMatch = labelRegex.exec(sanitized);
+  if (!labelMatch) return null;
+  const tail = sanitized.slice(labelMatch.index + labelMatch[0].length);
+  const tokenRe = new RegExp(MONEY_TOKEN, 'gi');
+  const candidates: { raw: string; parsed: NonNullable<ReturnType<typeof parseIndianMoneyToPaise>>; hasDecimalOrMarker: boolean }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(tail)) !== null) {
+    const raw = (m[1] ?? '').trim();
+    if (!raw || !/\d/.test(raw)) continue;
+    // Reject tokens immediately joined to a slash/dash/colon (leftover date/ref fragments).
+    const afterChar = tail[m.index + m[0].length] ?? '';
+    if (afterChar === '/' || afterChar === ':' || (afterChar === '-' && /\d/.test(tail[m.index + m[0].length + 1] ?? ''))) {
+      continue;
+    }
+    const parsed = parseIndianMoneyToPaise(raw);
+    if (!parsed || parsed.ambiguousSign) continue;
+    const hasDecimalOrMarker = /\.\d{2}\b/.test(raw) || /₹|Rs\.?|INR|\b(?:DR|CR|OD)\b/i.test(raw);
+    candidates.push({ raw, parsed, hasDecimalOrMarker });
+  }
+  if (candidates.length === 0) return null;
+  // Prefer an explicit decimal/currency/DrCr money token over a stray bare integer (e.g. a row count).
+  const preferred = candidates.find((c) => c.hasDecimalOrMarker);
+  if (preferred) return preferred.parsed.signedPaise;
+  // Only accept bare integers (no decimals / currency / Dr/Cr) when directly after the label (e.g. "Opening Balance: 5000").
+  const first = candidates[0]!;
+  const beforeFirst = tail.slice(0, tail.indexOf(first.raw)).trim();
+  if (/^[:\-=,\s]*$/.test(beforeFirst)) {
+    return first.parsed.signedPaise;
+  }
+  return null;
 }
 
 export function extractHeaderFooterMeta(lines: string[]): ParsedStatementHeaderMeta {
@@ -71,20 +107,20 @@ export function extractHeaderFooterMeta(lines: string[]): ParsedStatementHeaderM
     }
 
     if (openingBalancePaise === null && /(?:opening\s*balance|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i.test(line)) {
-      openingBalancePaise = pickMoney(line, new RegExp(`(?:opening\\s*balance|brought\\s*forward|balance\\s*b\\/f|op\\.?\\s*bal)[^\\d\\u2212\\-₹(]*${MONEY_TOKEN}`, 'i'));
+      openingBalancePaise = pickMoney(line, /(?:opening\s*balance|brought\s*forward|balance\s*b\/f|op\.?\s*bal)/i);
     }
 
     if (closingBalancePaise === null && /(?:closing\s*balance|carried\s*forward|cl\.?\s*bal)/i.test(line)) {
-      closingBalancePaise = pickMoney(line, new RegExp(`(?:closing\\s*balance|carried\\s*forward|cl\\.?\\s*bal)[^\\d\\u2212\\-₹(]*${MONEY_TOKEN}`, 'i'));
+      closingBalancePaise = pickMoney(line, /(?:closing\s*balance|carried\s*forward|cl\.?\s*bal)/i);
     }
 
     if (printedTotalDebitPaise === null && /(?:total\s*(?:debits?|withdrawals?))/i.test(line)) {
-      const val = pickMoney(line, new RegExp(`total\\s*(?:debits?|withdrawals?)[^\\d₹(]*${MONEY_TOKEN}`, 'i'));
+      const val = pickMoney(line, /total\s*(?:debits?|withdrawals?)/i);
       if (val !== null) printedTotalDebitPaise = val < 0 ? (-val as Paise) : val;
     }
 
     if (printedTotalCreditPaise === null && /(?:total\s*(?:credits?|deposits?))/i.test(line)) {
-      const val = pickMoney(line, new RegExp(`total\\s*(?:credits?|deposits?)[^\\d₹(]*${MONEY_TOKEN}`, 'i'));
+      const val = pickMoney(line, /total\s*(?:credits?|deposits?)/i);
       if (val !== null) printedTotalCreditPaise = val < 0 ? (-val as Paise) : val;
     }
 

@@ -3,9 +3,11 @@ import { solveAnyBankLayout } from '../templates/anyBankSolver';
 import { extractHeaderFooterMeta } from '../templates/autoDetect';
 import { detectTemplateFromText, matchHeaderRow } from '../templates/registry';
 import type { BankTemplate, ColumnRole } from '../templates/schema';
+import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from './ignoredLines';
 import { buildRowsFromGrid, revalidateDocument } from './rowBuilder';
 import type {
   DateOrderPreference,
+  IgnoredLine,
   InputFileType,
   RawTableGrid,
   StatementDocument,
@@ -85,14 +87,41 @@ export function buildDocumentFromSpreadsheetRows(opts: {
 
   const headers = headerIdx >= 0 ? (nonEmpty[headerIdx] ?? []) : [];
   const dataCandidates = headerIdx >= 0 ? nonEmpty.slice(headerIdx + 1) : nonEmpty;
-  const dataRows = dataCandidates.filter((cells) => {
-    const joined = cells.join(' ').trim();
-    if (!joined) return false;
-    if (/^(?:opening\s*balance|closing\s*balance|total\s*(?:debits?|credits?|withdrawals?|deposits?)|end\s*of\s*statement|computer\s*generated)/i.test(joined)) {
-      return false;
+  const ignoredLines: IgnoredLine[] = [];
+  const dataRows: string[][] = [];
+  let inSummaryFooter = false;
+
+  for (let ri = 0; ri < dataCandidates.length; ri++) {
+    const cells = dataCandidates[ri]!;
+    const joined = cells.map((c) => c.trim()).filter(Boolean).join(' ').trim();
+    if (!joined) continue;
+
+    // Detect universal summary / disclaimer / end-of-statement section starts so
+    // trailing metadata rows never become bogus transactions, while staying visible in ignoredLines.
+    const isKnownSummary = isKnownSummaryOrPageLine(joined);
+    const startsSummaryBlock =
+      /^(?:statement\s*summary|account\s*summary|end\s*of\s*statement|disclaimer|important\s*(?:note|information)|legend|abbreviations)\b/i.test(
+        joined,
+      );
+    if (startsSummaryBlock) {
+      inSummaryFooter = true;
     }
-    return true;
-  });
+
+    if (isKnownSummary || inSummaryFooter) {
+      ignoredLines.push({
+        id: globalThis.crypto.randomUUID(),
+        page: 1,
+        y: (headerIdx + 1 + ri) / Math.max(nonEmpty.length, 1),
+        text: joined,
+        reason: 'footer_summary',
+        hasDateOrAmount: !isKnownSummary && lineContainsDateOrAmount(joined),
+        bbox: null,
+      });
+      continue;
+    }
+
+    dataRows.push(cells);
+  }
 
   const grid: RawTableGrid = {
     headers,
@@ -179,6 +208,7 @@ export function buildDocumentFromSpreadsheetRows(opts: {
     dateAmbiguityPending: built.dateAmbiguityPending,
     manualMappingRequired,
     rawGridForMapping: grid,
+    ignoredLines,
     errorCodes,
     contentFingerprint: opts.contentFingerprint,
     timingsMs: { load: opts.loadMs, parse: parseMs, validate: 0 },

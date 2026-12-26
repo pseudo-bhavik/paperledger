@@ -1062,7 +1062,16 @@ export function ReviewScreen({
           {doc.validation.exportLocked ? (
             <>
               <strong>Export locked:</strong> {doc.validation.lockReasons.length} check(s) require
-              resolution ({doc.validation.lockReasons[0]})
+              resolution
+              {doc.validation.lockReasons.length === 1 ? (
+                <> ({doc.validation.lockReasons[0]})</>
+              ) : (
+                <ul className="m-0 mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                  {doc.validation.lockReasons.map((reason, idx) => (
+                    <li key={idx}>{reason}</li>
+                  ))}
+                </ul>
+              )}
             </>
           ) : (
             <>
@@ -1121,34 +1130,55 @@ export function ReviewScreen({
       {/* Validation gates grid */}
       {showGates && (
         <div className="grid gap-2 border border-rule bg-paper-white p-3 sm:grid-cols-2 lg:grid-cols-5">
-          {doc.validation.gates.map((g) => (
-            <div
-              key={g.code}
-              className={
-                g.notRun
-                  ? 'border border-rule bg-paper-deep/40 p-2 text-xs'
-                  : g.passed
-                    ? 'border border-rule bg-ledger-soft/40 p-2 text-xs'
-                    : 'border border-error/60 bg-error-soft/60 p-2 text-xs'
-              }
-            >
+          {doc.validation.gates.map((g) => {
+            const allAffectedConfirmed =
+              g.affectedRowIds.length > 0 &&
+              g.affectedRowIds.every((id) => doc.rows.find((r) => r.id === id)?.userConfirmed);
+            const bypassedByConfirm =
+              !g.notRun &&
+              !g.passed &&
+              (((g.code === 'NO_DUPES' || g.code === 'DATE_ORDER' || g.code === 'REF_CROSSCHECK') &&
+                allAffectedConfirmed) ||
+                (g.code === 'BAL_CHAIN' &&
+                  doc.validation.cannotAutoVerifyReason !== null &&
+                  doc.validation.unconfirmedCount === 0));
+            return (
               <div
+                key={g.code}
                 className={
                   g.notRun
-                    ? 'font-semibold text-ink-muted'
+                    ? 'border border-rule bg-paper-deep/40 p-2 text-xs'
                     : g.passed
-                      ? 'font-semibold text-ledger'
-                      : 'font-semibold text-error'
+                      ? 'border border-rule bg-ledger-soft/40 p-2 text-xs'
+                      : bypassedByConfirm
+                        ? 'border border-warn/60 bg-warn-soft/50 p-2 text-xs'
+                        : 'border border-error/60 bg-error-soft/60 p-2 text-xs'
                 }
               >
-                {g.notRun ? '– ' : g.passed ? '✓ ' : '✗ '}
-                {g.label}
+                <div
+                  className={
+                    g.notRun
+                      ? 'font-semibold text-ink-muted'
+                      : g.passed
+                        ? 'font-semibold text-ledger'
+                        : bypassedByConfirm
+                          ? 'font-semibold text-warn'
+                          : 'font-semibold text-error'
+                  }
+                >
+                  {g.notRun ? '– ' : g.passed ? '✓ ' : bypassedByConfirm ? '⚠ ' : '✗ '}
+                  {g.label}
+                </div>
+                <div className="mt-0.5 text-[0.7rem] text-ink-muted">
+                  {g.notRun
+                    ? `Not run — ${g.message}`
+                    : bypassedByConfirm
+                      ? `${g.message} (Acknowledged by user confirmation.)`
+                      : g.message}
+                </div>
               </div>
-              <div className="mt-0.5 text-[0.7rem] text-ink-muted">
-                {g.notRun ? `Not run — ${g.message}` : g.message}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

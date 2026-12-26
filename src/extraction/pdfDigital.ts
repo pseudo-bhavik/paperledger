@@ -7,11 +7,14 @@ import { solveAnyBankLayout } from '../templates/anyBankSolver';
 import { detectTemplateFromText, matchHeaderRow } from '../templates/registry';
 import type { BankTemplate, ColumnRole } from '../templates/schema';
 import { parseStatementDate } from '../domain/dates';
+import { parseIndianMoneyToPaise } from '../domain/money';
 import { sha256Hex } from '../domain/validation';
+import { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from './ignoredLines';
 import { buildRowsFromGrid, revalidateDocument } from './rowBuilder';
 import type {
   BBox,
   DateOrderPreference,
+  IgnoredLine,
   RawTableGrid,
   StatementDocument,
   StatementMetadata,
@@ -240,16 +243,13 @@ function unionBBox(a: BBox | null, b: BBox | null): BBox | null {
 function isBoilerplateFooterOrHeader(text: string): boolean {
   const t = text.trim();
   if (!t) return true;
-  if (/^page\s+\d+(?:\s+of\s+\d+)?$/i.test(t)) return true;
-  if (/^page\s+\d+\s+of\s+\d+/i.test(t)) return true;
-  if (/computer\s*generated\s*statement/i.test(t)) return true;
-  if (/does\s*not\s*require\s*(a\s*)?signature/i.test(t)) return true;
-  if (/^(?:statement\s*summary|opening\s*balance|closing\s*balance|brought\s*forward|carried\s*forward|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns))/i.test(t)) {
-    return true;
-  }
-  if (/^balance\s*(?:b\/f|c\/f)/i.test(t)) return true;
-  if (/^end\s*of\s*statement/i.test(t)) return true;
-  return false;
+  return isKnownSummaryOrPageLine(t);
+}
+
+function cellLooksNumericAmount(raw: string): boolean {
+  const t = raw.trim();
+  if (!t || /^[-–—]+$/.test(t)) return false;
+  return parseIndianMoneyToPaise(t) !== null;
 }
 
 export interface ExtractPdfOptions {
@@ -380,7 +380,9 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
   let headerMapping: Record<number, ColumnRole> | null = null;
   const headerSignatures = new Set<string>();
   const rawGridRows: RawTableGrid['rows'] = [];
+  const ignoredLines: IgnoredLine[] = [];
   let lastPageWithHeader = 1;
+  let inSummaryFooter = false;
 
   for (const line of allLines) {
     const dim = pageDimensions[line.page - 1] ?? { width: 595, height: 842 };
@@ -396,25 +398,72 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
         headerMapping = matched;
       }
       lastPageWithHeader = line.page;
+      inSummaryFooter = false;
       headerSignatures.add(
         candidateBands
           .map((b) => b.headerText.toLowerCase().trim())
           .join('|'),
       );
+      if (rawGridRows.length > 0) {
+        ignoredLines.push({
+          id: globalThis.crypto.randomUUID(),
+          page: line.page,
+          y: line.y / Math.max(dim.height, 1),
+          text: line.text,
+          reason: 'repeated_header',
+          hasDateOrAmount: false,
+          bbox: {
+            x0: Math.max(0, Math.min(...line.items.map((it) => it.bbox.x0))),
+            y0: Math.max(0, Math.min(...line.items.map((it) => it.bbox.y0))),
+            x1: Math.min(1, Math.max(...line.items.map((it) => it.bbox.x1))),
+            y1: Math.min(1, Math.max(...line.items.map((it) => it.bbox.y1))),
+          },
+        });
+      }
       continue;
     }
 
     if (bands.length === 0) continue;
 
-    // Skip repeated headers on subsequent pages
+    // Skip repeated headers on subsequent pages (record visibly).
     const lineSig = candidateBands
       .map((b) => b.headerText.toLowerCase().trim())
       .join('|');
-    if (headerSignatures.has(lineSig)) continue;
-
-    if (isBoilerplateFooterOrHeader(line.text)) continue;
-
     const assigned = assignLineToBands(line, bands, dim.width, dim.height);
+    if (headerSignatures.has(lineSig)) {
+      ignoredLines.push({
+        id: globalThis.crypto.randomUUID(),
+        page: line.page,
+        y: line.y / Math.max(dim.height, 1),
+        text: line.text,
+        reason: 'repeated_header',
+        hasDateOrAmount: false,
+        bbox: assigned.rowBBox,
+      });
+      continue;
+    }
+
+    const startsSummaryBlock =
+      /^(?:statement\s*summary|account\s*summary|end\s*of\s*statement|disclaimer|important\s*(?:note|information)|legend|abbreviations)\b/i.test(
+        line.text.trim(),
+      );
+    if (startsSummaryBlock) {
+      inSummaryFooter = true;
+    }
+
+    if (isBoilerplateFooterOrHeader(line.text) || inSummaryFooter) {
+      ignoredLines.push({
+        id: globalThis.crypto.randomUUID(),
+        page: line.page,
+        y: line.y / Math.max(dim.height, 1),
+        text: line.text,
+        reason: 'footer_summary',
+        hasDateOrAmount: !isBoilerplateFooterOrHeader(line.text) && lineContainsDateOrAmount(line.text),
+        bbox: assigned.rowBBox,
+      });
+      continue;
+    }
+
     const dateColIdx = headerMapping
       ? Object.entries(headerMapping).find(([, r]) => r === 'date')?.[0]
       : undefined;
@@ -424,12 +473,13 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
       (parseStatementDate(dateText, 'dd/mm').kind !== 'invalid' ||
         parseStatementDate(dateText, 'mm/dd').kind !== 'invalid');
 
-    // Merge multi-line narrations & rows split across page breaks into the previous transaction row!
+    // Only treat a numeric column cell as an amount if it actually parses as money
+    // (never spawn fake rows just because footer/header text lands in a numeric column band!).
     const hasAnyAmount = headerMapping
       ? Object.entries(headerMapping).some(
           ([idx, r]) =>
             (r === 'debit' || r === 'credit' || r === 'amount' || r === 'balance') &&
-            (assigned.cells[Number(idx)] ?? '').trim().length > 0,
+            cellLooksNumericAmount(assigned.cells[Number(idx)] ?? ''),
         )
       : false;
 
@@ -444,7 +494,7 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
               .map(([idx]) => Number(idx))
           : [];
         const targetText = assigned.cells.map((c) => c.trim()).filter(Boolean).join(' ');
-        if (narrIdxs.length > 0 && targetText && !/^closing\b|^opening\b/i.test(targetText)) {
+        if (narrIdxs.length > 0 && targetText && !isKnownSummaryOrPageLine(targetText)) {
           const ni = narrIdxs[0]!;
           prev.cells[ni] = prev.cells[ni] ? `${prev.cells[ni]} ${targetText}` : targetText;
           // Only union bbox if on the same page (keep original row page highlight accurate).
@@ -462,6 +512,16 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
         bbox: assigned.rowBBox,
         cells: assigned.cells,
         cellBBoxes: assigned.cellBBoxes,
+      });
+    } else {
+      ignoredLines.push({
+        id: globalThis.crypto.randomUUID(),
+        page: line.page,
+        y: line.y / Math.max(dim.height, 1),
+        text: line.text,
+        reason: 'unparsed_line',
+        hasDateOrAmount: lineContainsDateOrAmount(line.text),
+        bbox: assigned.rowBBox,
       });
     }
   }
@@ -563,6 +623,7 @@ export async function extractDigitalPdf(opts: ExtractPdfOptions): Promise<Statem
     dateAmbiguityPending: built.dateAmbiguityPending,
     manualMappingRequired,
     rawGridForMapping: rawGrid,
+    ignoredLines,
     errorCodes,
     contentFingerprint,
     timingsMs: { load: loadMs, parse: parseMs, validate: 0 },

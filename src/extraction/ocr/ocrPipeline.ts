@@ -6,6 +6,7 @@ import { solveAnyBankLayout } from '../../templates/anyBankSolver';
 import { detectTemplateFromText, matchHeaderRow } from '../../templates/registry';
 import type { BankTemplate, ColumnRole } from '../../templates/schema';
 import type { BBox, IgnoredLine, RawTableGrid, StatementDocument, StatementMetadata, StatementRow, TextFragment } from '../../types/statement';
+import { DECIMAL_MONEY_TOKEN_RE, isKnownSummaryOrPageLine, lineContainsDateOrAmount, TXN_DATE_TOKEN_RE } from '../ignoredLines';
 import {
   buildPreprocessVariant,
   denoiseSpeckles,
@@ -101,22 +102,7 @@ function clusterOcrLines(items: TextFragment[]) {
   return lines.sort((a, b) => a.page - b.page || a.y0 - b.y0);
 }
 
-const TXN_DATE_TOKEN_RE = /\b\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.]\d{2,4}\b/;
-const DECIMAL_MONEY_TOKEN_RE = /\b\d{1,3}(?:,\d{2,3})*\.\d{2}\b|\b\d+\.\d{2}\b/;
-
-/**
- * Checks whether an ignored line looks like it may contain transaction data
- * (a date or decimal monetary amount) so export MUST lock until the user inspects it.
- */
-export function lineContainsDateOrAmount(text: string): boolean {
-  return TXN_DATE_TOKEN_RE.test(text) || DECIMAL_MONEY_TOKEN_RE.test(text);
-}
-
-export function isKnownSummaryOrPageLine(text: string): boolean {
-  return /^[^A-Za-z0-9]{0,2}(?:opening\s*balance|closing\s*balance|brought\s*forward|carried\s*forward|balance\s*(?:b\/f|c\/f)|statement\s*period|period\s*[:\-]|account\s*(?:no|number|#)|a\/c\s*(?:no|#)?|ifsc|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns)|statement\s*summary|end\s*of\s*statement|page\s+\d+|computer\s*generated|does\s*not\s*require|this\s*is\s*a\s*system)/i.test(
-    text.trim(),
-  );
-}
+export { isKnownSummaryOrPageLine, lineContainsDateOrAmount } from '../ignoredLines';
 
 function isFooterSummaryLine(text: string): boolean {
   return /^[^A-Za-z0-9]{0,2}(?:opening\s*balance|closing\s*balance|brought\s*forward|carried\s*forward|balance\s*(?:b\/f|c\/f)|total\s*(?:debits?|credits?|withdrawals?|deposits?|transactions|txns)|statement\s*summary|end\s*of\s*statement|page\s+\d+|computer\s*generated|does\s*not\s*require|this\s*is\s*a\s*system)/i.test(

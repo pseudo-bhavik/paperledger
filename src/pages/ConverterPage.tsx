@@ -391,12 +391,26 @@ export function ConverterPage({
           </h2>
           {overlaps.length > 0 && (
             <div role="alert" className="border-l-2 border-error bg-error-soft px-4 py-2 text-sm text-error">
-              {overlaps.map((o, i) => (
-                <div key={i}>
-                  Overlap detected: <strong>{o.fileAName}</strong> &amp;{' '}
-                  <strong>{o.fileBName}</strong> — {o.reason}
-                </div>
-              ))}
+              {overlaps.map((o, i) => {
+                const docA = docs.find((d) => d.id === o.fileAId);
+                const docB = docs.find((d) => d.id === o.fileBId);
+                const metaLabel = (d: StatementDocument | undefined) => {
+                  if (!d) return '';
+                  const parts: string[] = [];
+                  if (d.metadata.periodStart && d.metadata.periodEnd) {
+                    parts.push(`${d.metadata.periodStart} to ${d.metadata.periodEnd}`);
+                  }
+                  parts.push(`${Math.max(1, Math.round(d.metadata.fileSizeBytes / 1024))} KB`);
+                  return ` (${parts.join(', ')})`;
+                };
+                return (
+                  <div key={i}>
+                    Overlap detected: <strong>{o.fileAName}</strong>
+                    {metaLabel(docA)} &amp; <strong>{o.fileBName}</strong>
+                    {metaLabel(docB)} — {o.reason}
+                  </div>
+                );
+              })}
             </div>
           )}
           {contraPairs.length > 0 && (
@@ -427,6 +441,7 @@ export function ConverterPage({
               <thead>
                 <tr>
                   <th>File</th>
+                  <th>Period / size</th>
                   <th>Bank / template</th>
                   <th>Rows</th>
                   <th>Validation</th>
@@ -437,6 +452,12 @@ export function ConverterPage({
                 {docs.map((d) => (
                   <tr key={d.id}>
                     <td className="font-medium text-ink">{d.metadata.fileName}</td>
+                    <td className="font-mono text-xs text-ink-muted">
+                      {d.metadata.periodStart && d.metadata.periodEnd
+                        ? `${d.metadata.periodStart} to ${d.metadata.periodEnd}`
+                        : 'Period unknown'}{' '}
+                      · {Math.max(1, Math.round(d.metadata.fileSizeBytes / 1024))} KB
+                    </td>
                     <td className="font-mono text-xs text-ink-muted">
                       {d.metadata.detectedBankId} / {d.metadata.templateId}
                     </td>
@@ -455,13 +476,31 @@ export function ConverterPage({
                       </span>
                     </td>
                     <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => setActiveDocId(d.id)}
-                        className="rounded-sm bg-ledger px-3 py-1 text-xs font-medium text-paper hover:bg-ledger-dark"
-                      >
-                        Open review
-                      </button>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveDocId(d.id)}
+                          className="rounded-sm bg-ledger px-3 py-1 text-xs font-medium text-paper hover:bg-ledger-dark"
+                        >
+                          Open review
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            telemetryRef.current.delete(d.id);
+                            setDocs((prev) => prev.filter((item) => item.id !== d.id));
+                            setPasswordsByDocId((prev) => {
+                              const next = { ...prev };
+                              delete next[d.id];
+                              return next;
+                            });
+                            if (activeDocId === d.id) setActiveDocId(null);
+                          }}
+                          className="rounded-sm border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-paper-deep hover:text-error"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

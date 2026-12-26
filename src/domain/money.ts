@@ -60,7 +60,7 @@ export function parseIndianMoneyToPaise(raw: string): ParsedMoney | null {
   if (!text) return null;
 
   let parenNegative = false;
-  if (text.startsWith('(') && text.endsWith(')')) {
+  if (text.startsWith('(') && text.endsWith(')') && text.indexOf(')') === text.length - 1) {
     parenNegative = true;
     text = text.slice(1, -1).trim();
   }
@@ -68,18 +68,18 @@ export function parseIndianMoneyToPaise(raw: string): ParsedMoney | null {
   let hasDebitMarker = false;
   let hasCreditMarker = false;
 
-  // Extract leading/trailing Dr/Cr/OD markers (with optional period/slash).
-  const leadMarker = /^(DR|CR|OD)\.?\s+/i.exec(text);
-  if (leadMarker && leadMarker[1]) {
-    const m = leadMarker[1].toUpperCase();
+  // Extract leading/trailing Dr/Cr/OD markers (with optional period, slash, or parentheses like "(Cr)").
+  const leadMarker = /^(?:\(\s*(DR|CR|OD)\s*\)|(DR|CR|OD)\.?)\s+/i.exec(text);
+  if (leadMarker) {
+    const m = (leadMarker[1] ?? leadMarker[2] ?? '').toUpperCase();
     if (m === 'DR' || m === 'OD') hasDebitMarker = true;
     else if (m === 'CR') hasCreditMarker = true;
     text = text.slice(leadMarker[0].length).trim();
   }
 
-  const trailMarker = /\s*\/?\s*(DR|CR|OD)\.?$/i.exec(text);
-  if (trailMarker && trailMarker[1]) {
-    const m = trailMarker[1].toUpperCase();
+  const trailMarker = /\s*(?:\/\s*)?(?:\(\s*(DR|CR|OD)\s*\)|(DR|CR|OD)\.?)$/i.exec(text);
+  if (trailMarker) {
+    const m = (trailMarker[1] ?? trailMarker[2] ?? '').toUpperCase();
     if (m === 'DR' || m === 'OD') hasDebitMarker = true;
     else if (m === 'CR') hasCreditMarker = true;
     text = text.slice(0, -trailMarker[0].length).trim();
