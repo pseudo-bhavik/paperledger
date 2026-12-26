@@ -1405,7 +1405,7 @@ export function ReviewScreen({
             data-testid="review-table-scroll"
             className="max-h-[76vh] overflow-auto border border-rule bg-paper-white"
           >
-            <div role="table" aria-label="Extracted bank statement rows" className="min-w-[890px] text-xs">
+            <div role="table" aria-label="Extracted bank statement rows" className="min-w-[1136px] text-xs">
               <div
                 role="rowgroup"
                 className="sticky top-0 z-10 border-b-2 border-ink bg-paper-white"
@@ -1417,7 +1417,7 @@ export function ReviewScreen({
                     className="grid items-center"
                     style={{
                       gridTemplateColumns:
-                        '30px 80px 76px 168px 100px 76px 76px 82px 62px 72px 68px',
+                        '32px 96px 92px 210px 120px 108px 108px 116px 72px 96px 86px',
                     }}
                   >
                     {hg.headers.map((header) => (
@@ -1463,7 +1463,7 @@ export function ReviewScreen({
                         height: `${vRow.size}px`,
                         transform: `translateY(${vRow.start}px)`,
                         gridTemplateColumns:
-                          '30px 80px 76px 168px 100px 76px 76px 82px 62px 72px 68px',
+                          '32px 96px 92px 210px 120px 108px 108px 116px 72px 96px 86px',
                       }}
                       className={
                         isSelected
